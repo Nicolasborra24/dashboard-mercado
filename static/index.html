@@ -4658,17 +4658,25 @@
     ejecutarSinSolapar("licit", window.sincronizarLicitacionesA3);
 
     // Pulso principal cada 8s (datos en vivo) y calendarios cada 45s si están activos
-    setInterval(ejecutarCicloVivo, 8000);
-    setInterval(() => {
+    function ejecutarCicloSecundario() {
       if (document.hidden) return;
       if (categoriaActiva === "calendario_economico") ejecutarSinSolapar("cal_eco", window.sincronizarCalendarioEconomico);
       if (categoriaActiva === "calendario_licitaciones") ejecutarSinSolapar("licit", window.sincronizarLicitacionesA3);
       if (categoriaActiva === "codicia_miedo") ejecutarSinSolapar("fg_cnn", window.sincronizarCodiciaMiedo);
-    }, 45000);
+      if (categoriaActiva === "noticias_drivers" || categoriaActiva === "home") ejecutarSinSolapar("noticias_drv", () => window.sincronizarNoticiasDrivers(false));
+      if (categoriaActiva === "aceptacion_gobierno") ejecutarSinSolapar("aceptacion_gob", window.sincronizarAceptacionGobierno);
+      if (categoriaActiva === "rendimiento_billeteras") ejecutarSinSolapar("billeteras", () => window.sincronizarBilleteras(false));
+    }
+
+    setInterval(ejecutarCicloVivo, 8000);
+    setInterval(ejecutarCicloSecundario, 45000);
 
     // Refresco instantáneo al volver a la pestaña en PC o desbloquear el teléfono
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) ejecutarCicloVivo();
+      if (!document.hidden) {
+        ejecutarCicloVivo();
+        ejecutarCicloSecundario();
+      }
     });
   </script>
 </body>
