@@ -3351,6 +3351,11 @@
     function renderizar(forzarReconstruccion = false) {
       const contenedor = document.getElementById("dashboard-content");
       if (!contenedor) return;
+      if (categoriaActiva === "rendimiento_billeteras") {
+        vistaMontadaActual = "rendimiento_billeteras";
+        contenedor.innerHTML = window.renderizarSeccionBilleteras();
+        return;
+      }
       if (categoriaActiva === "aceptacion_gobierno") {
         vistaMontadaActual = "aceptacion_gobierno";
         contenedor.innerHTML = window.renderizarSeccionAceptacionGobierno();
