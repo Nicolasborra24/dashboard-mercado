@@ -1521,6 +1521,154 @@ def obtener_promedio_plazo_fijo_bcra() -> Dict[str, Any]:
 
     return _BCRA_PF_CACHE["data"] or CACHE_TASAS_PERSISTENTE["TASA_PLAZO_FIJO"]
 
+
+_BCRA_RESERVAS_1H_CACHE = {"ts": 0.0, "data": None}
+_BCRA_RESERVAS_1H_LOCK = threading.Lock()
+
+def obtener_reservas_bcra_1h() -> Dict[str, Any]:
+    """Actualiza cada 1 hora (3600s) las Reservas del BCRA, su variación % diaria y el saldo comprador/vendedor en el MULC."""
+    now = time.time()
+    if now - _BCRA_RESERVAS_1H_CACHE["ts"] < 3600.0 and _BCRA_RESERVAS_1H_CACHE["data"]:
+        return _BCRA_RESERVAS_1H_CACHE["data"]
+
+    if not _BCRA_RESERVAS_1H_LOCK.acquire(blocking=False):
+        return _BCRA_RESERVAS_1H_CACHE["data"] or {
+            "variable": "RESERVAS_USD",
+            "descripcion": "Reservas Internacionales BCRA",
+            "categoria": "tasas_y_monetario",
+            "valor_formateado": "US$ 30.000 M",
+            "variacion": "0,00%",
+            "valor": 30000.0,
+            "mulc_accion": "NEUTRO",
+            "mulc_texto": "MULC: Esperando cierre 16-18hs",
+            "fecha": "BCRA (1h)"
+        }
+
+    try:
+        from datetime import timezone, timedelta
+        tz_ar = timezone(timedelta(hours=-3))
+        hoy_ar = datetime.now(tz_ar)
+        desde_s = (hoy_ar - timedelta(days=12)).strftime("%Y-%m-%d")
+        hasta_s = hoy_ar.strftime("%Y-%m-%d")
+
+        stock_actual = None
+        var_pct = 0.0
+        fecha_dato = hoy_ar.strftime("%d %b %Y")
+
+        # 1) API Oficial BCRA: últimos datos de Reservas Internacionales (idVariable = 1)
+        try:
+            r_b = GLOBAL_HTTP_SESSION.get(
+                f"https://api.bcra.gob.ar/estadisticas/v2.0/datosvariable/1/{desde_s}/{hasta_s}",
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=4.5,
+                verify=False
+            )
+            if r_b.status_code == 200:
+                rows = r_b.json().get("results") or []
+                rows = [x for x in rows if x.get("valor") is not None]
+                rows.sort(key=lambda x: str(x.get("fecha", "")))
+                if rows:
+                    ult = rows[-1]
+                    stock_actual = float(ult["valor"])
+                    fecha_dato = str(ult.get("fecha", fecha_dato))
+                    if len(rows) >= 2:
+                        ant = float(rows[-2]["valor"])
+                        if ant > 0:
+                            var_pct = round(((stock_actual - ant) / ant) * 100.0, 2)
+        except Exception:
+            pass
+
+        # Respaldo con principalesvariables si datosvariable falló
+        if stock_actual is None:
+            try:
+                r_p = GLOBAL_HTTP_SESSION.get(
+                    "https://api.bcra.gob.ar/estadisticas/v2.0/principalesvariables",
+                    headers={"User-Agent": "Mozilla/5.0"},
+                    timeout=4.0,
+                    verify=False
+                )
+                if r_p.status_code == 200:
+                    for it in (r_p.json().get("results") or []):
+                        if str(it.get("idVariable")) == "1" and it.get("valor"):
+                            stock_actual = float(it["valor"])
+                            fecha_dato = str(it.get("fecha", fecha_dato))
+                            break
+            except Exception:
+                pass
+
+        # 2) Detectar saldo diario MULC (compró / vendió y cuánto) desde RSS financieros
+        mulc_accion = "NEUTRO"
+        mulc_texto = "MULC: Sin dato de cierre (16-18hs)"
+        q_mulc = quote("BCRA compro vendio dolares reservas hoy")
+        urls_mulc = [
+            "https://www.ambito.com/rss/pages/finanzas.xml",
+            "https://www.cronista.com/files/rss/finanzas-mercados.xml",
+            f"https://news.google.com/rss/search?q={q_mulc}&hl=es-419&gl=AR&ceid=AR:es-419"
+        ]
+        pat_mulc = re.compile(
+            r"(?:bcra|banco central)[^\.]{0,65}?(compr[oó]|vendi[oó]|saldo comprador|saldo vendedor|adquiri[oó]|se desprendi[oó])[^\.]{0,45}?(?:u\$s|us\$|usd|\$)\s*([\d\.,]+)\s*(millones|m\b)?",
+            re.IGNORECASE
+        )
+        for u_m in urls_mulc:
+            try:
+                rm = GLOBAL_HTTP_SESSION.get(u_m, headers={"User-Agent": "Mozilla/5.0"}, timeout=3.5, verify=False)
+                if rm.status_code != 200:
+                    continue
+                soup_m = BeautifulSoup(rm.content.decode("utf-8", errors="replace"), "html.parser")
+                for item_m in soup_m.find_all("item")[:25]:
+                    txt_m = item_m.get_text(" ", strip=True)
+                    m_hit = pat_mulc.search(txt_m)
+                    if m_hit:
+                        verbo = m_hit.group(1).lower()
+                        monto_num = normalizar_valor(m_hit.group(2))
+                        if monto_num and 1 <= monto_num <= 2500:
+                            es_venta = any(w in verbo for w in ("vend", "desprend"))
+                            mulc_accion = "VENDIO" if es_venta else "COMPRO"
+                            monto_fmt = f"{int(round(monto_num)):,}".replace(",", ".")
+                            mulc_texto = f"{'Vendió' if es_venta else 'Compró'} US$ {monto_fmt} M"
+                            break
+                if mulc_accion != "NEUTRO":
+                    break
+            except Exception:
+                pass
+
+        if stock_actual is None:
+            prev = _BCRA_RESERVAS_1H_CACHE.get("data") or {}
+            stock_actual = float(prev.get("valor") or 30000.0)
+
+        var_str = f"+{var_pct:.2f}%".replace(".", ",") if var_pct > 0 else f"{var_pct:.2f}%".replace(".", ",")
+        fmt_stock = f"US$ {stock_actual:,.0f} M".replace(",", ".")
+
+        obj_res = {
+            "variable": "RESERVAS_USD",
+            "descripcion": "Reservas Internacionales BCRA",
+            "categoria": "tasas_y_monetario",
+            "valor_formateado": fmt_stock,
+            "variacion": var_str,
+            "valor": round(stock_actual, 2),
+            "mulc_accion": mulc_accion,
+            "mulc_texto": mulc_texto,
+            "fecha": f"BCRA {fecha_dato} • Act. 1h"
+        }
+        _BCRA_RESERVAS_1H_CACHE["data"] = obj_res
+        _BCRA_RESERVAS_1H_CACHE["ts"] = time.time()
+        return obj_res
+    except Exception:
+        _BCRA_RESERVAS_1H_CACHE["ts"] = time.time() - 3300.0
+        return _BCRA_RESERVAS_1H_CACHE["data"] or {
+            "variable": "RESERVAS_USD",
+            "descripcion": "Reservas Internacionales BCRA",
+            "categoria": "tasas_y_monetario",
+            "valor_formateado": "US$ 30.000 M",
+            "variacion": "0,00%",
+            "valor": 30000.0,
+            "mulc_accion": "NEUTRO",
+            "mulc_texto": "MULC: Sin dato de cierre",
+            "fecha": "BCRA (1h)"
+        }
+    finally:
+        _BCRA_RESERVAS_1H_LOCK.release()
+
 def obtener_datos_tasas_sjb() -> List[Dict[str, Any]]:
     fec_hoy = datetime.utcnow().strftime("%d %b %Y")
     try:

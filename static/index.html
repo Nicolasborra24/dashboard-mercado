@@ -1818,6 +1818,22 @@
                     </div>
                   </div>`;
               }
+              if (item.variable === "RESERVAS_USD" && item.mulc_texto) {
+                const esCompra = item.mulc_accion === "COMPRO";
+                const esVenta = item.mulc_accion === "VENDIO";
+                const clsMulc = esCompra
+                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/35"
+                  : (esVenta ? "bg-rose-500/15 text-rose-300 border-rose-500/35" : "bg-slate-800/70 text-slate-300 border-slate-700/60");
+                const icMulc = esCompra ? "fa-arrow-trend-up" : (esVenta ? "fa-arrow-trend-down" : "fa-clock");
+                return `
+                  <div class="mt-1.5 space-y-2">
+                    <span class="${clsValor} font-bold text-white num-editorial block truncate leading-tight ${animFlash}">${valFmt}</span>
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold ${clsMulc}">
+                      <i class="fa-solid ${icMulc} text-[10px]"></i>
+                      <span>${item.mulc_texto}</span>
+                    </div>
+                  </div>`;
+              }
               const valMostrar = (item.variable === "DOLAR_NETFLIX" || item.variable === "DOLAR_TARJETA") && vVenta ? fmtP(vVenta) : valFmt;
               return `<div class="${compacta ? 'mt-1' : 'mt-1.5'}"><span class="${clsValor} font-bold text-white num-editorial block truncate leading-tight ${animFlash}">${valMostrar}</span></div>`;
             })()}
