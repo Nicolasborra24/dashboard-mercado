@@ -4006,6 +4006,144 @@ def ver_noticias_drivers(forzar: bool = Query(False)):
         threading.Thread(target=actualizar_noticias_drivers, kwargs={"forzar": True}, daemon=True).start()
     return CACHE_NOTICIAS_DRIVERS
 
+
+CACHE_BILLETERAS_BASE: Dict[str, Any] = {
+    "garantizado": [
+        {"entidad": "Fiwind", "tipo": "Billetera", "limite": "$750 k", "tna": 25.00, "condiciones": True, "nota": "Bonificación sujeta a cambios"},
+        {"entidad": "Ualá Plus 2", "tipo": "Cuenta Remunerada", "limite": "$1 M", "tna": 24.00, "condiciones": True, "nota": "Sumá $500.000 en operaciones"},
+        {"entidad": "Banco BICA Cuenta Positiva 4", "tipo": "Cuenta Remunerada", "limite": "$750 k", "tna": 22.00, "condiciones": False, "nota": "De $1 hasta $750.000"},
+        {"entidad": "Brubank Cuenta Max (cartera sel.)", "tipo": "Cuenta Remunerada", "limite": "$2 M", "tna": 22.00, "condiciones": True, "nota": "Solo cartera seleccionada"},
+        {"entidad": "Reba", "tipo": "Cuenta Remunerada", "limite": "$1 M", "tna": 21.00, "condiciones": False, "nota": ""},
+        {"entidad": "Cresium", "tipo": "Cuenta Remunerada", "limite": "Sin Límites", "tna": 20.08, "condiciones": True, "nota": "Solo Personas Jurídicas"},
+        {"entidad": "Carrefour Banco", "tipo": "Cuenta Remunerada", "limite": "Sin Límites", "tna": 20.00, "condiciones": False, "nota": "Ingreso hasta $4.785.600/mes"},
+        {"entidad": "Naranja X", "tipo": "Cuenta Remunerada", "limite": "$1 M", "tna": 20.00, "condiciones": False, "nota": ""},
+        {"entidad": "Frascos Naranja X", "tipo": "Frascos", "limite": "$30 M", "tna": 20.00, "condiciones": False, "nota": "Plazos de 7, 14 o 28 días"},
+        {"entidad": "Ualá Plus 1", "tipo": "Cuenta Remunerada", "limite": "$1 M", "tna": 20.00, "condiciones": True, "nota": "Acumulá $50.000 en operaciones"},
+        {"entidad": "Banco BICA Cuenta Positiva 3", "tipo": "Cuenta Remunerada", "limite": "$2,3 M", "tna": 19.00, "condiciones": False, "nota": "De $750.001 hasta $2.250.000"},
+        {"entidad": "Brubank Cuenta Max", "tipo": "Cuenta Remunerada", "limite": "$1 M", "tna": 19.00, "condiciones": False, "nota": "Hasta $1.000.000"},
+        {"entidad": "Ualá", "tipo": "Cuenta Remunerada", "limite": "$1 M", "tna": 19.00, "condiciones": False, "nota": "Saldos entre $10.000 y $1.000.000"},
+        {"entidad": "Banco BICA Cuenta Positiva 2", "tipo": "Cuenta Remunerada", "limite": "$20 M", "tna": 16.00, "condiciones": False, "nota": "De $2.250.001 hasta $20.000.000"},
+        {"entidad": "Banco Nación", "tipo": "Cuenta Remunerada", "limite": "$2 M", "tna": 14.00, "condiciones": True, "nota": "Exclusivo cuenta sueldo"},
+        {"entidad": "Supervielle", "tipo": "Cuenta Remunerada", "limite": "$1 M", "tna": 14.00, "condiciones": True, "nota": "Solo Clientes Plan Sueldo"},
+        {"entidad": "Supervielle Hit IOL", "tipo": "Cuenta Remunerada", "limite": "Sin Límites", "tna": 14.00, "condiciones": True, "nota": "Solo Clientes Cuenta Hit IOL"}
+    ],
+    "criptopesos": [
+        {"entidad": "CapyFi", "tipo": "wARS", "limite": "Sin Límites", "tna": 22.32, "condiciones": False, "nota": "Stablecoin 1:1 ARS"},
+        {"entidad": "Ripio", "tipo": "wARS", "limite": "Sin Límites", "tna": 22.08, "condiciones": False, "nota": "Stablecoin 1:1 ARS"},
+        {"entidad": "Belo", "tipo": "ARGt", "limite": "Sin Límites", "tna": 19.00, "condiciones": False, "nota": "Stablecoin 1:1 ARS"}
+    ],
+    "updated": ""
+}
+
+_BILLETERAS_CACHE = {"ts": 0.0, "data": dict(CACHE_BILLETERAS_BASE)}
+_BILLETERAS_LOCK = threading.Lock()
+
+def _parsear_bloque_comparatasas(lineas: List[str], es_cripto: bool = False) -> List[Dict[str, Any]]:
+    items: List[Dict[str, Any]] = []
+    buf: List[str] = []
+    ignorar = {
+        "tna", "tna según plazo", "condiciones especiales", "ver todas las tasas de criptopesos",
+        "ir a criptopesos", "rendimiento garantizado", "criptopesos", "#"
+    }
+    cond_flag = False
+    for raw in lineas:
+        ln = raw.strip()
+        if not ln:
+            continue
+        low = ln.lower()
+        if "condiciones especiales" in low:
+            cond_flag = True
+            continue
+        if low.startswith("tna vigente") or low.startswith("compará rendimientos") or low.startswith("cuentas remuneradas y billeteras con tasa") or low.startswith("stablecoins con paridad"):
+            continue
+        m_pct = re.match(r"^(\d{1,3}[.,]\d{1,2})%$", ln)
+        if m_pct:
+            tna_v = normalizar_valor(m_pct.group(1))
+            if tna_v is not None and 0 < tna_v < 250 and buf:
+                limpios = []
+                for b in buf:
+                    bl = b.lower()
+                    if bl in ignorar or re.match(r"^\d+%\s*·", bl) or bl == "7d28d":
+                        continue
+                    if not limpios or limpios[-1].lower() != bl:
+                        limpios.append(b)
+                if limpios:
+                    entidad = limpios[0]
+                    texto_rest = " ".join(limpios[1:])
+                    m_lim = re.search(r"(Límite:\s*[^\s]+(?:\s*[kMB])?|Sin Límites)", texto_rest, re.IGNORECASE)
+                    limite = m_lim.group(1).replace("Límite:", "").strip() if m_lim else "Sin Límites"
+                    tipo = "wARS" if "wars" in texto_rest.lower() else ("ARGt" if "argt" in texto_rest.lower() else ("Frascos" if "frascos" in texto_rest.lower() else ("Billetera" if "billetera" in texto_rest.lower() else ("Criptopeso" if es_cripto else "Cuenta Remunerada"))))
+                    nota = ""
+                    for cand in limpios[1:]:
+                        cl = cand.lower()
+                        if not any(x in cl for x in ("cuenta remunerada", "billetera", "frascos", "límite:", "sin límites", "wars", "argt")):
+                            nota = cand
+                            break
+                    items.append({
+                        "entidad": entidad,
+                        "tipo": tipo,
+                        "limite": limite,
+                        "tna": round(tna_v, 2),
+                        "condiciones": cond_flag,
+                        "nota": nota
+                    })
+            buf = []
+            cond_flag = False
+            continue
+        buf.append(ln)
+    items.sort(key=lambda x: x["tna"], reverse=True)
+    return items
+
+def obtener_rendimiento_billeteras(forzar: bool = False) -> Dict[str, Any]:
+    now = time.time()
+    if not forzar and (now - _BILLETERAS_CACHE["ts"] < 1800.0) and _BILLETERAS_CACHE["data"].get("updated"):
+        return _BILLETERAS_CACHE["data"]
+    if not _BILLETERAS_LOCK.acquire(blocking=False):
+        return _BILLETERAS_CACHE["data"]
+    try:
+        from datetime import timezone, timedelta
+        tz_ar = timezone(timedelta(hours=-3))
+        ahora_str = datetime.now(tz_ar).strftime("%d/%m/%Y %H:%M hs")
+        r = GLOBAL_HTTP_SESSION.get(
+            f"https://comparatasas.ar/?_t={int(now)}",
+            headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"},
+            timeout=5.5
+        )
+        garant_ok = list(_BILLETERAS_CACHE["data"].get("garantizado") or CACHE_BILLETERAS_BASE["garantizado"])
+        cripto_ok = list(_BILLETERAS_CACHE["data"].get("criptopesos") or CACHE_BILLETERAS_BASE["criptopesos"])
+
+        if r.status_code == 200 and len(r.text) > 1000:
+            soup = BeautifulSoup(r.text, "html.parser")
+            lineas = [x.strip() for x in soup.get_text("\n").splitlines() if x.strip()]
+            idx_g = next((i for i, l in enumerate(lineas) if l.lower() == "rendimiento garantizado"), -1)
+            idx_c = next((i for i, l in enumerate(lineas) if l.lower() == "criptopesos" and i > idx_g), -1)
+            idx_v = next((i for i, l in enumerate(lineas) if l.lower() == "rendimiento variable" and i > idx_c), -1)
+
+            if idx_g >= 0 and idx_c > idx_g:
+                parsed_g = _parsear_bloque_comparatasas(lineas[idx_g + 1:idx_c], es_cripto=False)
+                if len(parsed_g) >= 5:
+                    garant_ok = parsed_g
+            if idx_c >= 0 and idx_v > idx_c:
+                parsed_c = _parsear_bloque_comparatasas(lineas[idx_c + 1:idx_v], es_cripto=True)
+                if len(parsed_c) >= 2:
+                    cripto_ok = parsed_c
+
+        _BILLETERAS_CACHE["data"] = {
+            "garantizado": garant_ok,
+            "criptopesos": cripto_ok,
+            "updated": ahora_str
+        }
+        _BILLETERAS_CACHE["ts"] = time.time()
+    except Exception:
+        _BILLETERAS_CACHE["ts"] = time.time() - 1500.0
+    finally:
+        _BILLETERAS_LOCK.release()
+    return _BILLETERAS_CACHE["data"]
+
+@app.get("/api/billeteras/rendimientos")
+def ver_rendimiento_billeteras(forzar: bool = Query(False)):
+    return obtener_rendimiento_billeteras(forzar=forzar)
+
 @app.get("/api/calendario/economico")
 def ver_calendario_economico(desde: Optional[str] = Query(None), hasta: Optional[str] = Query(None)):
     indec = extraer_calendario_indec()
