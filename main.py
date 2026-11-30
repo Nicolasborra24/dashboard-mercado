@@ -4242,6 +4242,137 @@ def obtener_rendimiento_billeteras(forzar: bool = False) -> Dict[str, Any]:
 def ver_rendimiento_billeteras(forzar: bool = Query(False)):
     return obtener_rendimiento_billeteras(forzar=forzar)
 
+
+_FG_CACHE = {"ts": 0.0, "data": None}
+_FG_LOCK = threading.Lock()
+
+SPDR_FG_TICKERS = ["XLK", "XLF", "XLE", "XLV", "XLI", "XLY", "XLP", "XLU", "XLB", "XLRE", "XLC"]
+
+def _calcular_sector_fg_tecnico(ticker: str) -> Optional[Dict[str, Any]]:
+    try:
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=1y"
+        r = GLOBAL_HTTP_SESSION.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=4.5)
+        if r.status_code != 200:
+            return None
+        res = (r.json().get("chart", {}).get("result") or [])
+        if not res:
+            return None
+        closes_raw = res[0].get("indicators", {}).get("quote", [{}])[0].get("close") or []
+        closes = [float(c) for c in closes_raw if c is not None and c > 0]
+        if len(closes) < 30:
+            return None
+
+        price = closes[-1]
+        prev1d = closes[-2] if len(closes) >= 2 else price
+        prev1w = closes[-6] if len(closes) >= 6 else closes[0]
+        prev1m = closes[-22] if len(closes) >= 22 else closes[0]
+        prev1y = closes[0]
+
+        p1d = round(((price / prev1d) - 1.0) * 100.0, 2)
+        p1w = round(((price / prev1w) - 1.0) * 100.0, 2)
+        p1m = round(((price / prev1m) - 1.0) * 100.0, 2)
+        p1y = round(((price / prev1y) - 1.0) * 100.0, 2)
+
+        # 1) RSI 14
+        diffs = [closes[i] - closes[i - 1] for i in range(max(1, len(closes) - 14), len(closes))]
+        gains = [d for d in diffs if d > 0]
+        losses = [-d for d in diffs if d < 0]
+        avg_g = sum(gains) / 14.0
+        avg_l = sum(losses) / 14.0
+        rsi14 = 100.0 if avg_l == 0 else (100.0 - (100.0 / (1.0 + (avg_g / avg_l))))
+
+        # 2) Distancia a SMA 50 y SMA 125 (estilo CNN Market Momentum)
+        sma50 = sum(closes[-50:]) / min(50, len(closes))
+        sma125 = sum(closes[-125:]) / min(125, len(closes))
+        dist50 = ((price / sma50) - 1.0) * 100.0
+        dist125 = ((price / sma125) - 1.0) * 100.0
+
+        # 3) Posición en rango 52 semanas
+        low52 = min(closes)
+        high52 = max(closes)
+        pos52 = ((price - low52) / (high52 - low52) * 100.0) if high52 > low52 else 50.0
+
+        clamp = lambda v: max(0.0, min(100.0, v))
+        s_rsi = clamp(rsi14)
+        s_sma50 = clamp(50.0 + dist50 * 6.0)
+        s_sma125 = clamp(50.0 + dist125 * 4.0)
+        s_pos52 = clamp(pos52)
+
+        score_comp = round(s_rsi * 0.30 + s_sma50 * 0.25 + s_sma125 * 0.25 + s_pos52 * 0.20)
+
+        return {
+            "ticker": ticker,
+            "price": round(price, 2),
+            "p1d": p1d,
+            "p1w": p1w,
+            "p1m": p1m,
+            "p1y": p1y,
+            "rsi14": round(rsi14, 1),
+            "dist_sma125": round(dist125, 2),
+            "pos52": round(pos52, 1),
+            "score": int(score_comp)
+        }
+    except Exception:
+        return None
+
+def obtener_codicia_miedo_cnn_y_sectores(forzar: bool = False) -> Dict[str, Any]:
+    now = time.time()
+    if not forzar and (now - _FG_CACHE["ts"] < 900.0) and _FG_CACHE["data"]:
+        return _FG_CACHE["data"]
+    if not _FG_LOCK.acquire(blocking=False):
+        return _FG_CACHE["data"] or {"cnn": None, "sectores": {}, "updated": ""}
+    try:
+        from datetime import timezone, timedelta
+        tz_ar = timezone(timedelta(hours=-3))
+        ahora_str = datetime.now(tz_ar).strftime("%d/%m/%Y %H:%M hs")
+
+        cnn_data = (_FG_CACHE.get("data") or {}).get("cnn")
+        try:
+            r_cnn = GLOBAL_HTTP_SESSION.get(
+                "https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    "Accept": "application/json, text/plain, */*",
+                    "Referer": "https://edition.cnn.com/"
+                },
+                timeout=4.5
+            )
+            if r_cnn.status_code == 200:
+                fg = r_cnn.json().get("fear_and_greed") or {}
+                if fg.get("score") is not None:
+                    cnn_data = {
+                        "score": round(float(fg["score"]), 1),
+                        "rating": str(fg.get("rating") or ""),
+                        "previous_close": round(float(fg["previous_close"]), 1) if fg.get("previous_close") is not None else None,
+                        "previous_1_week": round(float(fg["previous_1_week"]), 1) if fg.get("previous_1_week") is not None else None,
+                        "previous_1_month": round(float(fg["previous_1_month"]), 1) if fg.get("previous_1_month") is not None else None,
+                        "previous_1_year": round(float(fg["previous_1_year"]), 1) if fg.get("previous_1_year") is not None else None
+                    }
+        except Exception:
+            pass
+
+        sectores_map = dict((_FG_CACHE.get("data") or {}).get("sectores") or {})
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            for item in ex.map(_calcular_sector_fg_tecnico, SPDR_FG_TICKERS):
+                if item:
+                    sectores_map[item["ticker"]] = item
+
+        _FG_CACHE["data"] = {
+            "cnn": cnn_data,
+            "sectores": sectores_map,
+            "updated": ahora_str
+        }
+        _FG_CACHE["ts"] = time.time()
+    except Exception:
+        _FG_CACHE["ts"] = time.time() - 780.0
+    finally:
+        _FG_LOCK.release()
+    return _FG_CACHE["data"] or {"cnn": None, "sectores": {}, "updated": ""}
+
+@app.get("/api/codicia-miedo")
+def ver_codicia_miedo(forzar: bool = Query(False)):
+    return obtener_codicia_miedo_cnn_y_sectores(forzar=forzar)
+
 @app.get("/api/calendario/economico")
 def ver_calendario_economico(desde: Optional[str] = Query(None), hasta: Optional[str] = Query(None)):
     indec = extraer_calendario_indec()
