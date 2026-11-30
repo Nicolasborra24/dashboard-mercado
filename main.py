@@ -389,6 +389,7 @@ CACHE_TASAS_PERSISTENTE: Dict[str, Dict[str, Any]] = {
     "RESERVAS_USD": {"variable": "RESERVAS_USD", "descripcion": "Reservas Internacionales BCRA", "categoria": "tasas_y_monetario", "valor_formateado": "US$ 48.698 M", "variacion": "0,00%", "valor": 48698.0, "mulc_accion": "NEUTRO", "mulc_texto": "MULC: Esperando cierre 16-18hs", "fecha": "BCRA • Act. 1h"},
     "TASA_TAMAR": {"variable": "TASA_TAMAR", "descripcion": "Tasa Referencia TAMAR", "categoria": "tasas_y_monetario", "valor_formateado": "34,25% TNA", "variacion": "0,0%", "valor": 34.25, "fecha": "Mercado"},
     "TASA_BADLAR": {"variable": "TASA_BADLAR", "descripcion": "Tasa BADLAR", "categoria": "tasas_y_monetario", "valor_formateado": "32,50% TNA", "variacion": "0,0%", "valor": 32.50, "fecha": "Mercado"},
+    "TASA_BILLETERAS_PROM": {"variable": "TASA_BILLETERAS_PROM", "descripcion": "Tasa Billeteras Promedio", "categoria": "tasas_y_monetario", "valor_formateado": "19,77% TNA", "variacion": "0,0%", "valor": 19.77, "fecha": "Prom. 20 billeteras • Act. 24h"},
     "TASA_PLAZO_FIJO": {"variable": "TASA_PLAZO_FIJO", "descripcion": "Tasa Plazo Fijo 30d (Prom. BCRA)", "categoria": "tasas_y_monetario", "valor_formateado": "20,44% TNA", "variacion": "0,0%", "valor": 20.44, "fecha": "BCRA Oficial (29 bancos)"},
     "TASA_CALL": {"variable": "TASA_CALL", "descripcion": "Tasa Call Interbancaria en Pesos", "categoria": "tasas_y_monetario", "valor_formateado": "21,66% TNA", "variacion": "0,0%", "valor": 21.66, "fecha": "Mercado"},
     "TASA_TM20": {"variable": "TASA_TM20", "descripcion": "Tasa TM20 en Pesos", "categoria": "tasas_y_monetario", "valor_formateado": "22,00% TNA", "variacion": "0,0%", "valor": 22.0, "fecha": "Mercado"},
@@ -1699,6 +1700,7 @@ def obtener_datos_tasas_sjb() -> List[Dict[str, Any]]:
     except Exception:
         pass
     obtener_promedio_plazo_fijo_bcra()
+    obtener_rendimiento_billeteras()
     _actualizar_cauciones_en_vivo()
     return list(CACHE_TASAS_PERSISTENTE.values())
 
@@ -4177,6 +4179,18 @@ def obtener_rendimiento_billeteras(forzar: bool = False) -> Dict[str, Any]:
             "updated": ahora_str
         }
         _BILLETERAS_CACHE["ts"] = time.time()
+        _todas_bil = [float(x["tna"]) for x in (garant_ok + cripto_ok) if x.get("tna") is not None]
+        if _todas_bil:
+            _prom_bil = round(sum(_todas_bil) / len(_todas_bil), 2)
+            CACHE_TASAS_PERSISTENTE["TASA_BILLETERAS_PROM"] = {
+                "variable": "TASA_BILLETERAS_PROM",
+                "descripcion": "Tasa Billeteras Promedio",
+                "categoria": "tasas_y_monetario",
+                "valor_formateado": f"{_prom_bil:.2f}% TNA".replace(".", ","),
+                "variacion": "0,0%",
+                "valor": _prom_bil,
+                "fecha": f"Prom. {len(_todas_bil)} billeteras • Act. 24h"
+            }
     except Exception:
         _BILLETERAS_CACHE["ts"] = time.time() - 82800.0
     finally:
