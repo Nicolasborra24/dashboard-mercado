@@ -4138,7 +4138,7 @@ def _extraer_tarjetas_comparatasas_html(html_chunk: str, es_cripto: bool = False
 
 def obtener_rendimiento_billeteras(forzar: bool = False) -> Dict[str, Any]:
     now = time.time()
-    if not forzar and (now - _BILLETERAS_CACHE["ts"] < 1800.0) and _BILLETERAS_CACHE["data"].get("updated"):
+    if not forzar and (now - _BILLETERAS_CACHE["ts"] < 86400.0) and _BILLETERAS_CACHE["data"].get("updated"):
         return _BILLETERAS_CACHE["data"]
     if not _BILLETERAS_LOCK.acquire(blocking=False):
         return _BILLETERAS_CACHE["data"]
@@ -4178,7 +4178,7 @@ def obtener_rendimiento_billeteras(forzar: bool = False) -> Dict[str, Any]:
         }
         _BILLETERAS_CACHE["ts"] = time.time()
     except Exception:
-        _BILLETERAS_CACHE["ts"] = time.time() - 1500.0
+        _BILLETERAS_CACHE["ts"] = time.time() - 82800.0
     finally:
         _BILLETERAS_LOCK.release()
     return _BILLETERAS_CACHE["data"]

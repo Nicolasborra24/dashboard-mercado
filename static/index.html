@@ -453,7 +453,7 @@
       calendario_licitaciones: { titulo: "Calendario de Licitaciones Primarias", sub: "Agenda Oficial de Licitaciones Primarias", icono: "fa-regular fa-calendar-check", iconoDer: "fa-solid fa-gavel text-cyan-400/80", barra: "section-bar-cyan", flare: "glow-flare-cyan", badge: "bg-cyan-500/20 border-cyan-500/30 text-cyan-300" },
       calendario_economico: { titulo: "Calendario Económico — Argentina y Estados Unidos", sub: "Agenda de Publicaciones e Indicadores Macroeconómicos", icono: "fa-solid fa-calendar-days", iconoDer: "fa-solid fa-clock-rotate-left text-purple-400/80", barra: "section-bar-purple", flare: "glow-flare-purple", badge: "bg-purple-500/20 border-purple-400/40 text-purple-300" },
       noticias_drivers: { titulo: "Noticias y Drivers de Mercado — Argentina & Wall Street", sub: "", icono: "fa-solid fa-bolt", iconoDer: "fa-solid fa-newspaper text-amber-400/80", barra: "section-bar-amber", flare: "glow-flare-amber", badge: "bg-amber-500/20 border-amber-500/30 text-amber-300" },
-      rendimiento_billeteras: { titulo: "Rendimiento Billeteras — Garantizado y Criptopesos", sub: "Cuentas Remuneradas con Tasa Fija y Stablecoins 1:1 ARS • ComparaTasas.ar", icono: "fa-solid fa-wallet", iconoDer: "fa-solid fa-percent text-emerald-400/80", barra: "section-bar-emerald", flare: "glow-flare-emerald", badge: "bg-emerald-500/20 border-emerald-500/30 text-emerald-300" },
+      rendimiento_billeteras: { titulo: "Rendimiento Billeteras — Garantizado y Criptopesos", sub: "Cuentas Remuneradas con Tasa Fija y Stablecoins 1:1 ARS", icono: "fa-solid fa-wallet", iconoDer: "fa-solid fa-percent text-emerald-400/80", barra: "section-bar-emerald", flare: "glow-flare-emerald", badge: "bg-emerald-500/20 border-emerald-500/30 text-emerald-300" },
       aceptacion_gobierno: { titulo: "Aceptación del Gobierno y Termómetro Social", sub: "Riesgo País • EMAE i.a. • Inflación i.a. • Desempleo EPH • Confianza Consumidor (ICC) • Confianza Gobierno (ICG)", icono: "fa-solid fa-landmark-dome", iconoDer: "fa-solid fa-temperature-half text-emerald-400/80", barra: "section-bar-emerald", flare: "glow-flare-emerald", badge: "bg-emerald-500/20 border-emerald-500/30 text-emerald-300" }
     };
 
@@ -3326,7 +3326,7 @@
         <div class="space-y-5">
           ${renderizarBarraSeccion(window.CONFIG_SECCIONES.rendimiento_billeteras)}
           <div class="flex items-center justify-between px-1 text-[11px] font-mono text-slate-400">
-            <span>Fuente: <a href="https://comparatasas.ar/" target="_blank" rel="noopener" class="text-emerald-400 hover:underline">ComparaTasas.ar</a>${window.DATOS_BILLETERAS.updated ? " • Act. " + window.DATOS_BILLETERAS.updated : ""}</span>
+            <span>${window.DATOS_BILLETERAS.updated ? "Actualizado: " + window.DATOS_BILLETERAS.updated + " • Renovación diaria" : "Renovación diaria"}</span>
             <button onclick="window.sincronizarBilleteras(true)" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800/60 text-slate-300 hover:text-white hover:border-emerald-500/40 transition flex items-center gap-1.5">
               <i class="fa-solid fa-rotate text-[10px] text-emerald-400"></i>
               <span>Actualizar</span>
