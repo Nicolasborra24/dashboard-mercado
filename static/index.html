@@ -4663,6 +4663,7 @@
       if (document.hidden) return;
       if (categoriaActiva === "calendario_economico") ejecutarSinSolapar("cal_eco", window.sincronizarCalendarioEconomico);
       if (categoriaActiva === "calendario_licitaciones") ejecutarSinSolapar("licit", window.sincronizarLicitacionesA3);
+      if (categoriaActiva === "codicia_miedo") ejecutarSinSolapar("fg_cnn", window.sincronizarCodiciaMiedo);
     }, 45000);
 
     // Refresco instantáneo al volver a la pestaña en PC o desbloquear el teléfono
