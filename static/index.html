@@ -3293,7 +3293,10 @@
                   <tr class="table-dark-row transition">
                     <td class="py-3 px-4">
                       <div class="flex items-center gap-2.5">
-                        <span class="text-[10px] font-bold text-slate-500 w-4">${i + 1}</span>
+                        <span class="text-[10px] font-bold text-slate-500 w-4 shrink-0">${i + 1}</span>
+                        ${b.logo
+                          ? `<img src="${b.logo}" alt="${b.entidad}" loading="lazy" class="w-7 h-7 rounded-lg object-contain bg-white/95 p-0.5 shrink-0 border border-slate-700/60" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div style="display:none" class="w-7 h-7 rounded-lg bg-slate-800 border border-slate-700/60 items-center justify-center text-[11px] font-bold text-emerald-300 shrink-0">${(b.entidad || "?").slice(0, 2).toUpperCase()}</div>`
+                          : `<div class="w-7 h-7 rounded-lg bg-slate-800 border border-slate-700/60 flex items-center justify-center text-[11px] font-bold text-emerald-300 shrink-0">${(b.entidad || "?").slice(0, 2).toUpperCase()}</div>`}
                         <div>
                           <div class="font-sans font-bold text-white flex flex-wrap items-center gap-1.5">
                             <span>${b.entidad}</span>

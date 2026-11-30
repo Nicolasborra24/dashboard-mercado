@@ -4038,59 +4038,101 @@ CACHE_BILLETERAS_BASE: Dict[str, Any] = {
 _BILLETERAS_CACHE = {"ts": 0.0, "data": dict(CACHE_BILLETERAS_BASE)}
 _BILLETERAS_LOCK = threading.Lock()
 
-def _parsear_bloque_comparatasas(lineas: List[str], es_cripto: bool = False) -> List[Dict[str, Any]]:
+def _extraer_tarjetas_comparatasas_html(html_chunk: str, es_cripto: bool = False) -> List[Dict[str, Any]]:
+    soup = BeautifulSoup(html_chunk, "html.parser")
     items: List[Dict[str, Any]] = []
-    buf: List[str] = []
-    ignorar = {
-        "tna", "tna según plazo", "condiciones especiales", "ver todas las tasas de criptopesos",
-        "ir a criptopesos", "rendimiento garantizado", "criptopesos", "#"
-    }
-    cond_flag = False
-    for raw in lineas:
-        ln = raw.strip()
-        if not ln:
+    vistos = set()
+
+    def _resolver_logo(src: str) -> str:
+        s = (src or "").strip()
+        if not s or s.startswith("data:image/svg"):
+            return ""
+        if s.startswith("//"):
+            return "https:" + s
+        if s.startswith("/"):
+            return "https://comparatasas.ar" + s
+        if s.startswith("http"):
+            return s
+        return "https://comparatasas.ar/" + s.lstrip("./")
+
+    for img in soup.find_all("img"):
+        alt = (img.get("alt") or "").strip()
+        src = _resolver_logo(img.get("src") or img.get("data-src") or "")
+        if not alt or len(alt) < 2 or alt.lower() in ("comparatasas.ar", "comparatasas", "logo"):
             continue
-        low = ln.lower()
-        if "condiciones especiales" in low:
-            cond_flag = True
+
+        card = img.parent
+        card_ok = None
+        for _ in range(6):
+            if not card or card.name in ("body", "main", "section", "html"):
+                break
+            txt = card.get_text(" ", strip=True)
+            tna_hits = re.findall(r"\b\d{1,3}[.,]\d{2}%", txt)
+            if len(tna_hits) == 1 and len(txt) < 520:
+                card_ok = card
+                break
+            card = card.parent
+
+        if not card_ok:
             continue
-        if low.startswith("tna vigente") or low.startswith("compará rendimientos") or low.startswith("cuentas remuneradas y billeteras con tasa") or low.startswith("stablecoins con paridad"):
+
+        lineas = [x.strip() for x in card_ok.get_text("\n").splitlines() if x.strip()]
+        txt_full = " ".join(lineas)
+        m_tna = re.search(r"\b(\d{1,3}[.,]\d{2})%", txt_full)
+        if not m_tna:
             continue
-        m_pct = re.match(r"^(\d{1,3}[.,]\d{1,2})%$", ln)
-        if m_pct:
-            tna_v = normalizar_valor(m_pct.group(1))
-            if tna_v is not None and 0 < tna_v < 250 and buf:
-                limpios = []
-                for b in buf:
-                    bl = b.lower()
-                    if bl in ignorar or re.match(r"^\d+%\s*·", bl) or bl == "7d28d":
-                        continue
-                    if not limpios or limpios[-1].lower() != bl:
-                        limpios.append(b)
-                if limpios:
-                    entidad = limpios[0]
-                    texto_rest = " ".join(limpios[1:])
-                    m_lim = re.search(r"(Límite:\s*[^\s]+(?:\s*[kMB])?|Sin Límites)", texto_rest, re.IGNORECASE)
-                    limite = m_lim.group(1).replace("Límite:", "").strip() if m_lim else "Sin Límites"
-                    tipo = "wARS" if "wars" in texto_rest.lower() else ("ARGt" if "argt" in texto_rest.lower() else ("Frascos" if "frascos" in texto_rest.lower() else ("Billetera" if "billetera" in texto_rest.lower() else ("Criptopeso" if es_cripto else "Cuenta Remunerada"))))
-                    nota = ""
-                    for cand in limpios[1:]:
-                        cl = cand.lower()
-                        if not any(x in cl for x in ("cuenta remunerada", "billetera", "frascos", "límite:", "sin límites", "wars", "argt")):
-                            nota = cand
-                            break
-                    items.append({
-                        "entidad": entidad,
-                        "tipo": tipo,
-                        "limite": limite,
-                        "tna": round(tna_v, 2),
-                        "condiciones": cond_flag,
-                        "nota": nota
-                    })
-            buf = []
-            cond_flag = False
+        tna_v = normalizar_valor(m_tna.group(1))
+        if tna_v is None or not (0 < tna_v < 250):
             continue
-        buf.append(ln)
+
+        clave = alt.lower()
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+
+        condiciones = "condiciones especiales" in txt_full.lower()
+        m_lim = re.search(r"(?:Límite:\s*([^\n]+?)(?=\s+(?:\d{1,3}[.,]\d{2}%|TNA|Condiciones|$))|Sin Límites)", txt_full, re.IGNORECASE)
+        if m_lim:
+            limite = "Sin Límites" if "sin límites" in m_lim.group(0).lower() else m_lim.group(1).strip()
+        else:
+            limite = "Sin Límites"
+
+        low_all = txt_full.lower()
+        if "wars" in low_all:
+            tipo = "wARS"
+        elif "argt" in low_all:
+            tipo = "ARGt"
+        elif "frascos" in low_all:
+            tipo = "Frascos"
+        elif "billetera" in low_all:
+            tipo = "Billetera"
+        else:
+            tipo = "Criptopeso" if es_cripto else "Cuenta Remunerada"
+
+        nota = ""
+        for ln in lineas:
+            l = ln.lower().strip()
+            if l == clave or l in ("tna", "tna según plazo", "condiciones especiales", "7d28d", "7d", "28d", "billetera", "cuenta remunerada", "frascos", "wars", "argt", "sin límites"):
+                continue
+            if re.match(r"^\d{1,2}/\d{1,2}/20\d{2}$", l):
+                continue
+            if re.match(r"^\d{1,3}(?:[.,]\d{1,2})?%$", l) or l.startswith("·") or re.match(r"^\d+%\s*·", l):
+                continue
+            if l.startswith("tna vigente") or l.startswith("límite:") or "sin límites" in l:
+                continue
+            nota = ln
+            break
+
+        items.append({
+            "entidad": alt,
+            "logo": src,
+            "tipo": tipo,
+            "limite": limite,
+            "tna": round(tna_v, 2),
+            "condiciones": condiciones,
+            "nota": nota
+        })
+
     items.sort(key=lambda x: x["tna"], reverse=True)
     return items
 
@@ -4098,6 +4140,48 @@ def obtener_rendimiento_billeteras(forzar: bool = False) -> Dict[str, Any]:
     now = time.time()
     if not forzar and (now - _BILLETERAS_CACHE["ts"] < 1800.0) and _BILLETERAS_CACHE["data"].get("updated"):
         return _BILLETERAS_CACHE["data"]
+    if not _BILLETERAS_LOCK.acquire(blocking=False):
+        return _BILLETERAS_CACHE["data"]
+    try:
+        from datetime import timezone, timedelta
+        tz_ar = timezone(timedelta(hours=-3))
+        ahora_str = datetime.now(tz_ar).strftime("%d/%m/%Y %H:%M hs")
+        r = GLOBAL_HTTP_SESSION.get(
+            f"https://comparatasas.ar/?_t={int(now)}",
+            headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"},
+            timeout=5.5
+        )
+        garant_ok = list(_BILLETERAS_CACHE["data"].get("garantizado") or CACHE_BILLETERAS_BASE["garantizado"])
+        cripto_ok = list(_BILLETERAS_CACHE["data"].get("criptopesos") or CACHE_BILLETERAS_BASE["criptopesos"])
+
+        if r.status_code == 200 and len(r.text) > 1000:
+            raw_html = r.text
+            m_g = re.search(r"Rendimiento garantizado", raw_html, re.IGNORECASE)
+            m_c = re.search(r"Criptopesos", raw_html[m_g.end():], re.IGNORECASE) if m_g else None
+            pos_c = (m_g.end() + m_c.start()) if m_c else -1
+            m_v = re.search(r"Rendimiento variable", raw_html[pos_c:], re.IGNORECASE) if pos_c > 0 else None
+            pos_v = (pos_c + m_v.start()) if m_v else -1
+
+            if m_g and pos_c > m_g.start():
+                parsed_g = _extraer_tarjetas_comparatasas_html(raw_html[m_g.start():pos_c], es_cripto=False)
+                if len(parsed_g) >= 5:
+                    garant_ok = parsed_g
+            if pos_c > 0 and pos_v > pos_c:
+                parsed_c = _extraer_tarjetas_comparatasas_html(raw_html[pos_c:pos_v], es_cripto=True)
+                if len(parsed_c) >= 2:
+                    cripto_ok = parsed_c
+
+        _BILLETERAS_CACHE["data"] = {
+            "garantizado": garant_ok,
+            "criptopesos": cripto_ok,
+            "updated": ahora_str
+        }
+        _BILLETERAS_CACHE["ts"] = time.time()
+    except Exception:
+        _BILLETERAS_CACHE["ts"] = time.time() - 1500.0
+    finally:
+        _BILLETERAS_LOCK.release()
+    return _BILLETERAS_CACHE["data"]
     if not _BILLETERAS_LOCK.acquire(blocking=False):
         return _BILLETERAS_CACHE["data"]
     try:
