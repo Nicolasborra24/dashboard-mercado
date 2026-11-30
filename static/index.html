@@ -3355,10 +3355,10 @@
 
 
     // ============================================================================
-    // MÓDULO: CODICIA Y MIEDO INDEX (CNN OFICIAL + SECTORES SPDR TÉCNICO)
+    // MÓDULO: CODICIA Y MIEDO INDEX (7 PILARES METODOLOGÍA CNN + SECTORES SPDR)
     // ============================================================================
     window.plazoCodiciaMiedo = "COMP";
-    window.DATOS_CODICIA_MIEDO = { cnn: null, sectores: {}, updated: "" };
+    window.DATOS_CODICIA_MIEDO = { indice: null, sectores: {}, updated: "" };
 
     window.sincronizarCodiciaMiedo = async function(forzar = false) {
       try {
@@ -3369,42 +3369,224 @@
         if (r.ok) {
           const resp = await r.json();
           if (resp && typeof resp === "object") {
-            if (resp.cnn) window.DATOS_CODICIA_MIEDO.cnn = resp.cnn;
+            if (resp.indice) window.DATOS_CODICIA_MIEDO.indice = resp.indice;
             if (resp.sectores && Object.keys(resp.sectores).length > 0) window.DATOS_CODICIA_MIEDO.sectores = resp.sectores;
             if (resp.updated) window.DATOS_CODICIA_MIEDO.updated = resp.updated;
+            if (categoriaActiva === "codicia_miedo") renderizar(true);
           }
         }
       } catch (e) {}
+    };
 
-      // Respaldo directo desde el navegador a la API de CNN si el backend no la trajo
-      if (!window.DATOS_CODICIA_MIEDO.cnn) {
-        const cnnTarget = "https://production.dataviz.cnn.io/index/fearandgreed/graphdata";
-        for (const u of [
-          "https://corsproxy.io/?" + encodeURIComponent(cnnTarget),
-          "https://api.allorigins.win/raw?url=" + encodeURIComponent(cnnTarget)
-        ]) {
-          try {
-            const rc = await fetch(u, { cache: "no-store" });
-            if (rc.ok) {
-              const jc = await rc.json();
-              const fg = jc && jc.fear_and_greed;
-              if (fg && fg.score !== undefined && fg.score !== null) {
-                window.DATOS_CODICIA_MIEDO.cnn = {
-                  score: +Number(fg.score).toFixed(1),
-                  rating: fg.rating || "",
-                  previous_close: fg.previous_close != null ? +Number(fg.previous_close).toFixed(1) : null,
-                  previous_1_week: fg.previous_1_week != null ? +Number(fg.previous_1_week).toFixed(1) : null,
-                  previous_1_month: fg.previous_1_month != null ? +Number(fg.previous_1_month).toFixed(1) : null,
-                  previous_1_year: fg.previous_1_year != null ? +Number(fg.previous_1_year).toFixed(1) : null
-                };
-                break;
-              }
-            }
-          } catch (e) {}
-        }
-      }
+    window.SECTORES_SPDR_FG_META = [
+      { ticker: "XLK", varCod: "SPDR_XLK", nombre: "Tecnología", en: "Technology", icono: "fa-microchip" },
+      { ticker: "XLF", varCod: "SPDR_XLF", nombre: "Financiero", en: "Financial", icono: "fa-building-columns" },
+      { ticker: "XLE", varCod: "SPDR_XLE", nombre: "Energía", en: "Energy", icono: "fa-oil-well" },
+      { ticker: "XLV", varCod: "SPDR_XLV", nombre: "Salud", en: "Healthcare", icono: "fa-heart-pulse" },
+      { ticker: "XLI", varCod: "SPDR_XLI", nombre: "Industrial", en: "Industrials", icono: "fa-industry" },
+      { ticker: "XLY", varCod: "SPDR_XLY", nombre: "Consumo Discrecional", en: "Consumer Cyclical", icono: "fa-cart-shopping" },
+      { ticker: "XLP", varCod: "SPDR_XLP", nombre: "Consumo Básico", en: "Consumer Defensive", icono: "fa-basket-shopping" },
+      { ticker: "XLU", varCod: "SPDR_XLU", nombre: "Servicios Públicos", en: "Utilities", icono: "fa-bolt" },
+      { ticker: "XLB", varCod: "SPDR_XLB", nombre: "Materiales", en: "Basic Materials", icono: "fa-cubes" },
+      { ticker: "XLRE", varCod: "SPDR_XLRE", nombre: "Bienes Raíces", en: "Real Estate", icono: "fa-city" },
+      { ticker: "XLC", varCod: "SPDR_XLC", nombre: "Comunicaciones", en: "Communication Services", icono: "fa-tower-broadcast" }
+    ];
 
+    window.cambiarPlazoCodiciaMiedo = function(plazo) {
+      window.plazoCodiciaMiedo = plazo;
       if (categoriaActiva === "codicia_miedo") renderizar(true);
+    };
+
+    window.clasificarNivelCodiciaMiedo = function(score) {
+      const s = Math.max(0, Math.min(100, Math.round(score)));
+      if (s <= 24) return { label: "MIEDO EXTREMO", color: "#ef4444", txtCls: "text-rose-400", badgeCls: "bg-rose-500/20 text-rose-300 border-rose-500/40" };
+      if (s <= 44) return { label: "MIEDO", color: "#f97316", txtCls: "text-orange-400", badgeCls: "bg-orange-500/20 text-orange-300 border-orange-500/40" };
+      if (s <= 55) return { label: "NEUTRO", color: "#eab308", txtCls: "text-amber-300", badgeCls: "bg-amber-500/15 text-amber-300 border-amber-500/35" };
+      if (s <= 74) return { label: "CODICIA", color: "#84cc16", txtCls: "text-lime-400", badgeCls: "bg-lime-500/15 text-lime-300 border-lime-500/35" };
+      return { label: "CODICIA EXTREMA", color: "#10b981", txtCls: "text-emerald-400", badgeCls: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" };
+    };
+
+    window.renderizarGaugeCNN = function(score, grande = false) {
+      const s = Math.max(0, Math.min(100, Math.round(score)));
+      const rot = -90 + (s / 100) * 180;
+      const info = window.clasificarNivelCodiciaMiedo(s);
+      const sizeCls = grande ? "w-64 sm:w-72 h-36 sm:h-40" : "w-44 h-24";
+      return `
+        <div class="relative ${sizeCls} mx-auto flex items-end justify-center select-none">
+          <svg viewBox="0 0 220 128" class="w-full h-full overflow-visible">
+            <path d="M 28.00 108.00 A 82 82 0 0 1 52.02 50.02" fill="none" stroke="#ef4444" stroke-width="17" stroke-linecap="butt" opacity="0.92" />
+            <path d="M 52.02 50.02 A 82 82 0 0 1 97.17 27.01" fill="none" stroke="#f97316" stroke-width="17" stroke-linecap="butt" opacity="0.92" />
+            <path d="M 97.17 27.01 A 82 82 0 0 1 122.83 27.01" fill="none" stroke="#eab308" stroke-width="17" stroke-linecap="butt" opacity="0.92" />
+            <path d="M 122.83 27.01 A 82 82 0 0 1 167.98 50.02" fill="none" stroke="#84cc16" stroke-width="17" stroke-linecap="butt" opacity="0.92" />
+            <path d="M 167.98 50.02 A 82 82 0 0 1 192.00 108.00" fill="none" stroke="#10b981" stroke-width="17" stroke-linecap="butt" opacity="0.92" />
+            <line x1="52.02" y1="50.02" x2="61.5" y2="59.5" stroke="#070d19" stroke-width="2" />
+            <line x1="97.17" y1="27.01" x2="99.3" y2="40.2" stroke="#070d19" stroke-width="2" />
+            <line x1="122.83" y1="27.01" x2="120.7" y2="40.2" stroke="#070d19" stroke-width="2" />
+            <line x1="167.98" y1="50.02" x2="158.5" y2="59.5" stroke="#070d19" stroke-width="2" />
+            <text x="16" y="114" fill="#94a3b8" font-size="9" font-family="monospace" font-weight="bold" text-anchor="middle">0</text>
+            <text x="110" y="14" fill="#94a3b8" font-size="9" font-family="monospace" font-weight="bold" text-anchor="middle">50</text>
+            <text x="204" y="114" fill="#94a3b8" font-size="9" font-family="monospace" font-weight="bold" text-anchor="middle">100</text>
+            <g transform="translate(110, 108) rotate(${rot})">
+              <polygon points="-3.5,5 3.5,5 1,-74 -1,-74" fill="#f8fafc" />
+              <circle cx="0" cy="0" r="8.5" fill="#0f172a" stroke="#f8fafc" stroke-width="2.5" />
+              <circle cx="0" cy="0" r="3.5" fill="${info.color}" />
+            </g>
+          </svg>
+        </div>`;
+    };
+
+    window.renderizarSeccionCodiciaMiedo = function() {
+      const fz = datosFinvizSectores || window.FINVIZ_FALLBACK;
+      const fuenteIndices = (datosGlobales.indices && datosGlobales.indices.length > 0) ? datosGlobales.indices : window.INDICES_ESTATICOS_BASE;
+      const secTechMap = (window.DATOS_CODICIA_MIEDO && window.DATOS_CODICIA_MIEDO.sectores) || {};
+      const indiceObj = window.DATOS_CODICIA_MIEDO ? window.DATOS_CODICIA_MIEDO.indice : null;
+      const clamp = v => Math.max(0, Math.min(100, v));
+
+      const buscarPerf = (periodo, ticker) => {
+        const arr = (fz && Array.isArray(fz[periodo]) && fz[periodo].length > 0) ? fz[periodo] : (window.FINVIZ_FALLBACK[periodo] || []);
+        const hit = arr.find(x => x.ticker === ticker);
+        return hit ? Number(hit.perf) : 0;
+      };
+
+      const sectoresCalc = window.SECTORES_SPDR_FG_META.map(sec => {
+        const cardLive = fuenteIndices.find(x => x && x.variable === sec.varCod);
+        const tech = secTechMap[sec.ticker];
+        const p1d = tech ? tech.p1d : (!isNaN(parseNumSeguro(cardLive?.variacion)) ? parseNumSeguro(cardLive.variacion) : buscarPerf("1D", sec.ticker));
+        const p1w = tech ? tech.p1w : buscarPerf("1W", sec.ticker);
+        const p1m = tech ? tech.p1m : buscarPerf("1M", sec.ticker);
+        const p1y = tech ? tech.p1y : buscarPerf("1Y", sec.ticker);
+
+        const s1d = clamp(50 + p1d * 15);
+        const s1w = clamp(50 + p1w * 7.5);
+        const s1m = clamp(50 + p1m * 3.75);
+        const s1y = clamp(50 + p1y * 1.5);
+        const sComp = tech ? tech.score : clamp(s1d * 0.15 + s1w * 0.25 + s1m * 0.35 + s1y * 0.25);
+
+        let scoreActivo = sComp;
+        if (window.plazoCodiciaMiedo === "1D") scoreActivo = s1d;
+        else if (window.plazoCodiciaMiedo === "1W") scoreActivo = s1w;
+        else if (window.plazoCodiciaMiedo === "1M") scoreActivo = s1m;
+        else if (window.plazoCodiciaMiedo === "1Y") scoreActivo = s1y;
+
+        return {
+          ...sec,
+          precio: tech ? ("US$ " + Number(tech.price).toFixed(2).replace(".", ",")) : (cardLive ? cardLive.valor_formateado : "-"),
+          p1d, p1w, p1m, p1y,
+          rsi14: tech ? tech.rsi14 : null,
+          dist125: tech ? tech.dist_sma125 : null,
+          score: Math.round(scoreActivo)
+        };
+      });
+
+      const promSectores = Math.round(sectoresCalc.reduce((acc, x) => acc + x.score, 0) / sectoresCalc.length);
+      const scorePrincipal = (indiceObj && indiceObj.score !== undefined && indiceObj.score !== null) ? Math.round(indiceObj.score) : promSectores;
+      const estadoPrincipal = window.clasificarNivelCodiciaMiedo(scorePrincipal);
+      const pilares = (indiceObj && Array.isArray(indiceObj.pilares)) ? indiceObj.pilares : [];
+
+      const plazos = [
+        ["COMP", "Técnico (RSI+SMA)"],
+        ["1D", "1 Día"],
+        ["1W", "1 Semana"],
+        ["1M", "1 Mes"],
+        ["1Y", "1 Año"]
+      ];
+
+      const fmtP = v => `<span class="${v > 0 ? 'text-emerald-400' : (v < 0 ? 'text-rose-400' : 'text-slate-400')}">${v > 0 ? '+' : ''}${Number(v).toFixed(2)}%</span>`;
+
+      const pilaresHtml = pilares.length > 0 ? `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${pilares.map(p => {
+            const stP = window.clasificarNivelCodiciaMiedo(p.score);
+            return `
+              <div class="rounded-xl bg-slate-950/65 border border-slate-800/50 px-3 py-2 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[11px] font-bold text-slate-200 truncate">${p.nombre}</div>
+                  <div class="text-[10px] font-mono text-slate-400 truncate">${p.detalle}</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-sm font-black text-white num-editorial leading-none">${p.score}</div>
+                  <div class="text-[8px] font-mono font-bold ${stP.txtCls} mt-0.5">${stP.label}</div>
+                </div>
+              </div>`;
+          }).join("")}
+        </div>` : `<div class="text-xs font-mono text-slate-400 py-4 text-center">Calculando los 7 pilares de mercado...</div>`;
+
+      const tarjetasSectoresHtml = [...sectoresCalc]
+        .sort((a, b) => b.score - a.score)
+        .map(sec => {
+          const st = window.clasificarNivelCodiciaMiedo(sec.score);
+          return `
+            <div class="neon-card rounded-2xl p-4 flex flex-col justify-between space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="w-7 h-7 rounded-lg bg-slate-900 border border-slate-800/70 flex items-center justify-center text-xs ${st.txtCls} shrink-0">
+                    <i class="fa-solid ${sec.icono}"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-white truncate">${sec.nombre}</div>
+                    <div class="text-[10px] font-mono text-slate-400">${sec.ticker} • ${sec.precio}</div>
+                  </div>
+                </div>
+                <span class="px-2 py-0.5 rounded-full border font-mono text-[9px] font-extrabold shrink-0 ${st.badgeCls}">${st.label}</span>
+              </div>
+
+              <div class="pt-1 text-center">
+                ${window.renderizarGaugeCNN(sec.score, false)}
+                <div class="-mt-1 text-2xl font-black text-white num-editorial leading-none">${sec.score}</div>
+                <div class="text-[9px] font-mono text-slate-400 mt-1">
+                  ${sec.rsi14 !== null ? `RSI 14: <strong class="text-slate-200">${sec.rsi14}</strong> • vs SMA125: ${fmtP(sec.dist125)}` : "Puntaje (0–100)"}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-4 gap-1 pt-2 border-t border-slate-800/50 text-center font-mono text-[10px]">
+                <div class="rounded bg-slate-950/60 py-1"><div class="text-[8px] text-slate-500">1D</div>${fmtP(sec.p1d)}</div>
+                <div class="rounded bg-slate-950/60 py-1"><div class="text-[8px] text-slate-500">1W</div>${fmtP(sec.p1w)}</div>
+                <div class="rounded bg-slate-950/60 py-1"><div class="text-[8px] text-slate-500">1M</div>${fmtP(sec.p1m)}</div>
+                <div class="rounded bg-slate-950/60 py-1"><div class="text-[8px] text-slate-500">1Y</div>${fmtP(sec.p1y)}</div>
+              </div>
+            </div>`;
+        }).join("");
+
+      return `
+        <div class="space-y-5">
+          ${renderizarBarraSeccion(window.CONFIG_SECCIONES.codicia_miedo)}
+
+          <!-- Panel Maestro: Índice Propio de 7 Pilares (Metodología CNN) -->
+          <section class="rounded-2xl border border-slate-800/50 bg-white/[0.025] backdrop-blur-md p-5 shadow-2xl">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/50 pb-3 mb-4">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center text-rose-300 text-sm">
+                  <i class="fa-solid fa-gauge-high"></i>
+                </div>
+                <div>
+                  <h3 class="text-xs sm:text-sm font-extrabold text-white uppercase tracking-wider">Índice General de Codicia y Miedo (7 Pilares)</h3>
+                  <p class="text-[10px] font-mono text-slate-400">Momentum S&P 500 • VIX • Refugio SPY/TLT • High Yield HYG/LQD • Amplitud • Riesgo XLY/XLP${window.DATOS_CODICIA_MIEDO.updated ? " • Act. " + window.DATOS_CODICIA_MIEDO.updated : ""}</p>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800/50">
+                ${plazos.map(([k, lbl]) => `
+                  <button onclick="window.cambiarPlazoCodiciaMiedo('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition ${window.plazoCodiciaMiedo === k ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/35' : 'text-slate-400 hover:text-white'}">${lbl}</button>
+                `).join("")}
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+              <div class="lg:col-span-5 flex flex-col items-center justify-center p-4 rounded-2xl bg-slate-950/60 border border-slate-800/50">
+                ${window.renderizarGaugeCNN(scorePrincipal, true)}
+                <div class="-mt-1 text-4xl sm:text-5xl font-black text-white num-editorial leading-none">${scorePrincipal}</div>
+                <span class="mt-2 px-3.5 py-1 rounded-full border font-mono text-xs font-extrabold tracking-wider ${estadoPrincipal.badgeCls}">
+                  ${estadoPrincipal.label}
+                </span>
+              </div>
+              <div class="lg:col-span-7">${pilaresHtml}</div>
+            </div>
+          </section>
+
+          <!-- Grilla de los 11 Sectores SPDR -->
+          <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+            ${tarjetasSectoresHtml}
+          </section>
+        </div>`;
     };
 
     window.SECTORES_SPDR_FG_META = [

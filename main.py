@@ -4315,12 +4315,174 @@ def _calcular_sector_fg_tecnico(ticker: str) -> Optional[Dict[str, Any]]:
     except Exception:
         return None
 
+def _fetch_closes_1y(ticker: str) -> List[float]:
+    try:
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(ticker, safe='')}?interval=1d&range=1y"
+        r = GLOBAL_HTTP_SESSION.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=4.5)
+        if r.status_code != 200:
+            return []
+        res = r.json().get("chart", {}).get("result") or []
+        if not res:
+            return []
+        raw = res[0].get("indicators", {}).get("quote", [{}])[0].get("close") or []
+        return [float(c) for c in raw if c is not None and c > 0]
+    except Exception:
+        return []
+
 def obtener_codicia_miedo_cnn_y_sectores(forzar: bool = False) -> Dict[str, Any]:
     now = time.time()
     if not forzar and (now - _FG_CACHE["ts"] < 900.0) and _FG_CACHE["data"]:
         return _FG_CACHE["data"]
     if not _FG_LOCK.acquire(blocking=False):
-        return _FG_CACHE["data"] or {"cnn": None, "sectores": {}, "updated": ""}
+        return _FG_CACHE["data"] or {"indice": None, "sectores": {}, "updated": ""}
+    try:
+        from datetime import timezone, timedelta
+        tz_ar = timezone(timedelta(hours=-3))
+        ahora_str = datetime.now(tz_ar).strftime("%d/%m/%Y %H:%M hs")
+
+        macro_tickers = ["^GSPC", "^VIX", "SPY", "TLT", "HYG", "LQD"]
+        todos_tickers = list(dict.fromkeys(macro_tickers + SPDR_FG_TICKERS))
+
+        series_map: Dict[str, List[float]] = {}
+        with ThreadPoolExecutor(max_workers=10) as ex:
+            futs = {tk: ex.submit(_fetch_closes_1y, tk) for tk in todos_tickers}
+            for tk, fut in futs.items():
+                try:
+                    series_map[tk] = fut.result(timeout=6.0)
+                except Exception:
+                    series_map[tk] = []
+
+        clamp = lambda v: max(0.0, min(100.0, float(v)))
+
+        # 1) Calcular score técnico de los 11 sectores SPDR
+        sectores_map: Dict[str, Any] = {}
+        sectores_sobre_sma50 = 0
+        sectores_validos = 0
+
+        for tk in SPDR_FG_TICKERS:
+            closes = series_map.get(tk) or []
+            if len(closes) < 30:
+                continue
+            price = closes[-1]
+            p1d = round(((price / closes[-2]) - 1.0) * 100.0, 2) if len(closes) >= 2 else 0.0
+            p1w = round(((price / closes[-6]) - 1.0) * 100.0, 2) if len(closes) >= 6 else 0.0
+            p1m = round(((price / closes[-22]) - 1.0) * 100.0, 2) if len(closes) >= 22 else 0.0
+            p1y = round(((price / closes[0]) - 1.0) * 100.0, 2)
+
+            diffs = [closes[i] - closes[i - 1] for i in range(max(1, len(closes) - 14), len(closes))]
+            avg_g = sum(d for d in diffs if d > 0) / 14.0
+            avg_l = sum(-d for d in diffs if d < 0) / 14.0
+            rsi14 = 100.0 if avg_l == 0 else (100.0 - (100.0 / (1.0 + (avg_g / avg_l))))
+
+            sma50 = sum(closes[-50:]) / min(50, len(closes))
+            sma125 = sum(closes[-125:]) / min(125, len(closes))
+            dist50 = ((price / sma50) - 1.0) * 100.0
+            dist125 = ((price / sma125) - 1.0) * 100.0
+
+            sectores_validos += 1
+            if price >= sma50:
+                sectores_sobre_sma50 += 1
+
+            low52, high52 = min(closes), max(closes)
+            pos52 = ((price - low52) / (high52 - low52) * 100.0) if high52 > low52 else 50.0
+
+            score_sec = round(
+                clamp(rsi14) * 0.30 +
+                clamp(50.0 + dist50 * 6.0) * 0.25 +
+                clamp(50.0 + dist125 * 4.0) * 0.25 +
+                clamp(pos52) * 0.20
+            )
+            sectores_map[tk] = {
+                "ticker": tk, "price": round(price, 2),
+                "p1d": p1d, "p1w": p1w, "p1m": p1m, "p1y": p1y,
+                "rsi14": round(rsi14, 1), "dist_sma125": round(dist125, 2),
+                "pos52": round(pos52, 1), "score": int(score_sec)
+            }
+
+        # 2) Calcular Índice General con los 7 pilares estilo CNN
+        pilares: List[Dict[str, Any]] = []
+
+        gspc = series_map.get("^GSPC") or []
+        if len(gspc) >= 50:
+            sma125_sp = sum(gspc[-125:]) / min(125, len(gspc))
+            d125_sp = ((gspc[-1] / sma125_sp) - 1.0) * 100.0
+            pilares.append({
+                "nombre": "Momentum S&P 500",
+                "detalle": f"{d125_sp:+.2f}% vs SMA125",
+                "score": int(round(clamp(50.0 + d125_sp * 5.0)))
+            })
+            lo_sp, hi_sp = min(gspc), max(gspc)
+            pos_sp = ((gspc[-1] - lo_sp) / (hi_sp - lo_sp) * 100.0) if hi_sp > lo_sp else 50.0
+            pilares.append({
+                "nombre": "Fuerza de Precios",
+                "detalle": f"Rango 52s: {pos_sp:.0f}%",
+                "score": int(round(clamp(pos_sp)))
+            })
+
+        vix = series_map.get("^VIX") or []
+        if len(vix) >= 20:
+            sma50_vix = sum(vix[-50:]) / min(50, len(vix))
+            d_vix = ((vix[-1] / sma50_vix) - 1.0) * 100.0
+            # VIX más alto = más miedo (invertido)
+            pilares.append({
+                "nombre": "Volatilidad (VIX)",
+                "detalle": f"VIX {vix[-1]:.1f} ({d_vix:+.1f}% vs SMA50)",
+                "score": int(round(clamp(50.0 - d_vix * 1.4)))
+            })
+
+        spy, tlt = series_map.get("SPY") or [], series_map.get("TLT") or []
+        if len(spy) >= 21 and len(tlt) >= 21:
+            r_spy = ((spy[-1] / spy[-21]) - 1.0) * 100.0
+            r_tlt = ((tlt[-1] / tlt[-21]) - 1.0) * 100.0
+            spread_sh = r_spy - r_tlt
+            pilares.append({
+                "nombre": "Refugio (Acciones vs Bonos)",
+                "detalle": f"SPY vs TLT 20d: {spread_sh:+.2f}%",
+                "score": int(round(clamp(50.0 + spread_sh * 5.0)))
+            })
+
+        hyg, lqd = series_map.get("HYG") or [], series_map.get("LQD") or []
+        if len(hyg) >= 21 and len(lqd) >= 21:
+            r_hyg = ((hyg[-1] / hyg[-21]) - 1.0) * 100.0
+            r_lqd = ((lqd[-1] / lqd[-21]) - 1.0) * 100.0
+            spread_jk = r_hyg - r_lqd
+            pilares.append({
+                "nombre": "Demanda High Yield",
+                "detalle": f"HYG vs LQD 20d: {spread_jk:+.2f}%",
+                "score": int(round(clamp(50.0 + spread_jk * 14.0)))
+            })
+
+        if sectores_validos > 0:
+            pct_amp = (sectores_sobre_sma50 / sectores_validos) * 100.0
+            pilares.append({
+                "nombre": "Amplitud Sectorial",
+                "detalle": f"{sectores_sobre_sma50}/{sectores_validos} sobre SMA50",
+                "score": int(round(clamp(pct_amp)))
+            })
+
+        xly, xlp = series_map.get("XLY") or [], series_map.get("XLP") or []
+        if len(xly) >= 50 and len(xlp) >= 50:
+            ratios = [xly[i] / xlp[i] for i in range(-50, 0)]
+            d_rat = ((ratios[-1] / (sum(ratios) / len(ratios))) - 1.0) * 100.0
+            pilares.append({
+                "nombre": "Apetito por Riesgo",
+                "detalle": f"XLY/XLP {d_rat:+.2f}% vs SMA50",
+                "score": int(round(clamp(50.0 + d_rat * 7.0)))
+            })
+
+        score_global = int(round(sum(p["score"] for p in pilares) / len(pilares))) if pilares else 50
+
+        _FG_CACHE["data"] = {
+            "indice": {"score": score_global, "pilares": pilares},
+            "sectores": sectores_map,
+            "updated": ahora_str
+        }
+        _FG_CACHE["ts"] = time.time()
+    except Exception:
+        _FG_CACHE["ts"] = time.time() - 780.0
+    finally:
+        _FG_LOCK.release()
+    return _FG_CACHE["data"] or {"indice": None, "sectores": {}, "updated": ""}
     try:
         from datetime import timezone, timedelta
         tz_ar = timezone(timedelta(hours=-3))
