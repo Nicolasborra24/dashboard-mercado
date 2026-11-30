@@ -458,7 +458,7 @@
     window.BLOQUES_HOME = [
       { id: "mercados_divisas", titulo: "MERCADOS & DIVISAS", estiloBarra: "section-bar-cyan", estiloFlare: "glow-flare-cyan", iconoIzq: "fa-solid fa-chart-line text-cyan-300", badgeBg: "bg-cyan-500/20 border-cyan-500/30 text-cyan-300", iconoDer: "fa-solid fa-globe text-cyan-400/80", variables: ["MONEDA_DXY", "CRIPTO_BTC", "DOLAR_OFICIAL", "DOLAR_MEP", "DOLAR_CCL", "INFLACION_MENSUAL"] },
       { id: "riesgo_indices", titulo: "RIESGO & ÍNDICES GLOBALES", estiloBarra: "section-bar-purple", estiloFlare: "glow-flare-purple", iconoIzq: "fa-solid fa-shield-halved text-purple-300", badgeBg: "bg-purple-500/20 border-purple-400/40 text-purple-300", iconoDer: "fa-solid fa-chart-simple text-purple-400/80", variables: ["MERVAL_ARS", "MERVAL_USD", "RIESGO_PAIS", "INDICE_VIX", "INDICE_NASDAQ", "INDICE_SP500"] },
-      { id: "tasas_monetario", titulo: "TASAS & MONETARIO", estiloBarra: "section-bar-cyan", estiloFlare: "glow-flare-cyan", iconoIzq: "fa-solid fa-landmark text-sky-300", badgeBg: "bg-sky-500/20 border-sky-400/40 text-sky-300", iconoDer: "fa-solid fa-percent text-sky-400/80", variables: ["TASA_TAMAR", "TASA_BADLAR", "TASA_CALL"] },
+      { id: "tasas_monetario", titulo: "TASAS & MONETARIO", estiloBarra: "section-bar-cyan", estiloFlare: "glow-flare-cyan", iconoIzq: "fa-solid fa-landmark text-sky-300", badgeBg: "bg-sky-500/20 border-sky-400/40 text-sky-300", iconoDer: "fa-solid fa-percent text-sky-400/80", variables: ["RESERVAS_USD", "TASA_CALL", "TASA_PLAZO_FIJO"] },
       { id: "commodities_energia", titulo: "COMMODITIES & ENERGÍA", estiloBarra: "section-bar-amber", estiloFlare: "glow-flare-amber", iconoIzq: "fa-solid fa-coins text-amber-300", badgeBg: "bg-amber-500/20 border-amber-500/25 text-amber-300", iconoDer: "fa-solid fa-wheat-awn text-amber-400/80", variables: ["AGRO_SOJA", "METALES_XAU", "PETROLEO_WTI"] }
     ];
 
@@ -1828,7 +1828,7 @@
                 return `
                   <div class="mt-1.5 space-y-2">
                     <span class="${clsValor} font-bold text-white num-editorial block truncate leading-tight ${animFlash}">${valFmt}</span>
-                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold ${clsMulc}">
+                    <div class="inline-flex items-center gap-1.5 ${compacta ? "px-1.5 py-0.5 rounded text-[9px] truncate max-w-full" : "px-2.5 py-1 rounded-lg text-[11px]"} border font-mono font-bold ${clsMulc}">
                       <i class="fa-solid ${icMulc} text-[10px]"></i>
                       <span>${item.mulc_texto}</span>
                     </div>
