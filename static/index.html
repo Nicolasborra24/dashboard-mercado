@@ -3361,13 +3361,50 @@
     window.DATOS_CODICIA_MIEDO = { cnn: null, sectores: {}, updated: "" };
 
     window.sincronizarCodiciaMiedo = async function(forzar = false) {
-      const resp = await fetchJsonSeguro("/api/codicia-miedo?forzar=" + (forzar ? "true" : "false") + "&t=" + Date.now());
-      if (resp && typeof resp === "object") {
-        if (resp.cnn) window.DATOS_CODICIA_MIEDO.cnn = resp.cnn;
-        if (resp.sectores && Object.keys(resp.sectores).length > 0) window.DATOS_CODICIA_MIEDO.sectores = resp.sectores;
-        if (resp.updated) window.DATOS_CODICIA_MIEDO.updated = resp.updated;
-        if (categoriaActiva === "codicia_miedo") renderizar(true);
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 12000);
+        const r = await fetch("/api/codicia-miedo?forzar=" + (forzar ? "true" : "false") + "&t=" + Date.now(), { signal: ctrl.signal, cache: "no-store" });
+        clearTimeout(tid);
+        if (r.ok) {
+          const resp = await r.json();
+          if (resp && typeof resp === "object") {
+            if (resp.cnn) window.DATOS_CODICIA_MIEDO.cnn = resp.cnn;
+            if (resp.sectores && Object.keys(resp.sectores).length > 0) window.DATOS_CODICIA_MIEDO.sectores = resp.sectores;
+            if (resp.updated) window.DATOS_CODICIA_MIEDO.updated = resp.updated;
+          }
+        }
+      } catch (e) {}
+
+      // Respaldo directo desde el navegador a la API de CNN si el backend no la trajo
+      if (!window.DATOS_CODICIA_MIEDO.cnn) {
+        const cnnTarget = "https://production.dataviz.cnn.io/index/fearandgreed/graphdata";
+        for (const u of [
+          "https://corsproxy.io/?" + encodeURIComponent(cnnTarget),
+          "https://api.allorigins.win/raw?url=" + encodeURIComponent(cnnTarget)
+        ]) {
+          try {
+            const rc = await fetch(u, { cache: "no-store" });
+            if (rc.ok) {
+              const jc = await rc.json();
+              const fg = jc && jc.fear_and_greed;
+              if (fg && fg.score !== undefined && fg.score !== null) {
+                window.DATOS_CODICIA_MIEDO.cnn = {
+                  score: +Number(fg.score).toFixed(1),
+                  rating: fg.rating || "",
+                  previous_close: fg.previous_close != null ? +Number(fg.previous_close).toFixed(1) : null,
+                  previous_1_week: fg.previous_1_week != null ? +Number(fg.previous_1_week).toFixed(1) : null,
+                  previous_1_month: fg.previous_1_month != null ? +Number(fg.previous_1_month).toFixed(1) : null,
+                  previous_1_year: fg.previous_1_year != null ? +Number(fg.previous_1_year).toFixed(1) : null
+                };
+                break;
+              }
+            }
+          } catch (e) {}
+        }
       }
+
+      if (categoriaActiva === "codicia_miedo") renderizar(true);
     };
 
     window.SECTORES_SPDR_FG_META = [

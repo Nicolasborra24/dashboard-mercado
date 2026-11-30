@@ -4327,29 +4327,35 @@ def obtener_codicia_miedo_cnn_y_sectores(forzar: bool = False) -> Dict[str, Any]
         ahora_str = datetime.now(tz_ar).strftime("%d/%m/%Y %H:%M hs")
 
         cnn_data = (_FG_CACHE.get("data") or {}).get("cnn")
-        try:
-            r_cnn = GLOBAL_HTTP_SESSION.get(
-                "https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
-                headers={
-                    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-                    "Accept": "application/json, text/plain, */*",
-                    "Referer": "https://edition.cnn.com/"
-                },
-                timeout=4.5
-            )
-            if r_cnn.status_code == 200:
-                fg = r_cnn.json().get("fear_and_greed") or {}
-                if fg.get("score") is not None:
-                    cnn_data = {
-                        "score": round(float(fg["score"]), 1),
-                        "rating": str(fg.get("rating") or ""),
-                        "previous_close": round(float(fg["previous_close"]), 1) if fg.get("previous_close") is not None else None,
-                        "previous_1_week": round(float(fg["previous_1_week"]), 1) if fg.get("previous_1_week") is not None else None,
-                        "previous_1_month": round(float(fg["previous_1_month"]), 1) if fg.get("previous_1_month") is not None else None,
-                        "previous_1_year": round(float(fg["previous_1_year"]), 1) if fg.get("previous_1_year") is not None else None
-                    }
-        except Exception:
-            pass
+        cnn_url = "https://production.dataviz.cnn.io/index/fearandgreed/graphdata"
+        cnn_hdrs = {
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Origin": "https://edition.cnn.com",
+            "Referer": "https://edition.cnn.com/markets/fear-and-greed"
+        }
+        for u_cnn in [
+            cnn_url,
+            f"https://api.allorigins.win/raw?url={quote(cnn_url, safe='')}",
+            f"https://corsproxy.io/?{quote(cnn_url, safe='')}"
+        ]:
+            try:
+                r_cnn = GLOBAL_HTTP_SESSION.get(u_cnn, headers=cnn_hdrs, timeout=4.5)
+                if r_cnn.status_code == 200:
+                    fg = r_cnn.json().get("fear_and_greed") or {}
+                    if fg.get("score") is not None:
+                        cnn_data = {
+                            "score": round(float(fg["score"]), 1),
+                            "rating": str(fg.get("rating") or ""),
+                            "previous_close": round(float(fg["previous_close"]), 1) if fg.get("previous_close") is not None else None,
+                            "previous_1_week": round(float(fg["previous_1_week"]), 1) if fg.get("previous_1_week") is not None else None,
+                            "previous_1_month": round(float(fg["previous_1_month"]), 1) if fg.get("previous_1_month") is not None else None,
+                            "previous_1_year": round(float(fg["previous_1_year"]), 1) if fg.get("previous_1_year") is not None else None
+                        }
+                        break
+            except Exception:
+                pass
 
         sectores_map = dict((_FG_CACHE.get("data") or {}).get("sectores") or {})
         with ThreadPoolExecutor(max_workers=6) as ex:
@@ -4449,6 +4455,7 @@ def _loop_sync_riesgo_pais_60s():
 @app.on_event("startup")
 def _iniciar_sync_riesgo_pais():
     threading.Thread(target=_loop_sync_riesgo_pais_60s, daemon=True).start()
+    threading.Thread(target=obtener_codicia_miedo_cnn_y_sectores, daemon=True).start()
 
 if __name__ == "__main__":
     import uvicorn
