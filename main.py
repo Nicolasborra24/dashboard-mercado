@@ -386,6 +386,7 @@ CACHE_BANDAS_CAMBIARIAS: Dict[str, Any] = {"banda_inferior": 702.92, "banda_supe
 CACHE_LICITACIONES_MAE: List[Dict[str, Any]] = []
 
 CACHE_TASAS_PERSISTENTE: Dict[str, Dict[str, Any]] = {
+    "RESERVAS_USD": {"variable": "RESERVAS_USD", "descripcion": "Reservas Internacionales BCRA", "categoria": "tasas_y_monetario", "valor_formateado": "US$ 48.698 M", "variacion": "0,00%", "valor": 48698.0, "mulc_accion": "NEUTRO", "mulc_texto": "MULC: Esperando cierre 16-18hs", "fecha": "BCRA • Act. 1h"},
     "TASA_TAMAR": {"variable": "TASA_TAMAR", "descripcion": "Tasa Referencia TAMAR", "categoria": "tasas_y_monetario", "valor_formateado": "34,25% TNA", "variacion": "0,0%", "valor": 34.25, "fecha": "Mercado"},
     "TASA_BADLAR": {"variable": "TASA_BADLAR", "descripcion": "Tasa BADLAR", "categoria": "tasas_y_monetario", "valor_formateado": "32,50% TNA", "variacion": "0,0%", "valor": 32.50, "fecha": "Mercado"},
     "TASA_PLAZO_FIJO": {"variable": "TASA_PLAZO_FIJO", "descripcion": "Tasa Plazo Fijo 30d (Prom. BCRA)", "categoria": "tasas_y_monetario", "valor_formateado": "20,44% TNA", "variacion": "0,0%", "valor": 20.44, "fecha": "BCRA Oficial (29 bancos)"},
@@ -1651,6 +1652,7 @@ def obtener_reservas_bcra_1h() -> Dict[str, Any]:
             "fecha": f"BCRA {fecha_dato} • Act. 1h"
         }
         _BCRA_RESERVAS_1H_CACHE["data"] = obj_res
+        CACHE_TASAS_PERSISTENTE["RESERVAS_USD"] = obj_res
         _BCRA_RESERVAS_1H_CACHE["ts"] = time.time()
         return obj_res
     except Exception:
