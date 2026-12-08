@@ -3009,8 +3009,22 @@ CALENDARIO_USA_BASE = [
 CACHE_CALENDARIO_INDEC: List[Dict[str, Any]] = list(CALENDARIO_INDEC_BASE)
 CACHE_CALENDARIO_USA: List[Dict[str, Any]] = list(CALENDARIO_USA_BASE)
 
+_CAL_INDEC_CACHE_TS = 0.0
+_CAL_INDEC_LOCK = threading.Lock()
+
 def extraer_calendario_indec() -> List[Dict[str, Any]]:
-    global CACHE_CALENDARIO_INDEC
+    global CACHE_CALENDARIO_INDEC, _CAL_INDEC_CACHE_TS
+    if (time.time() - _CAL_INDEC_CACHE_TS < 21600.0) and len(CACHE_CALENDARIO_INDEC) >= 20:
+        return CACHE_CALENDARIO_INDEC
+    if not _CAL_INDEC_LOCK.acquire(blocking=False):
+        return CACHE_CALENDARIO_INDEC
+    try:
+        return _extraer_calendario_indec_interno()
+    finally:
+        _CAL_INDEC_LOCK.release()
+
+def _extraer_calendario_indec_interno() -> List[Dict[str, Any]]:
+    global CACHE_CALENDARIO_INDEC, _CAL_INDEC_CACHE_TS
     url_js = "https://www.indec.gob.ar/Scripts/CalendarioFull.js"
     extraidos = []
     sess = MAE_HTTP_SESSION
@@ -3039,6 +3053,7 @@ def extraer_calendario_indec() -> List[Dict[str, Any]]:
             mapa[f"{item['fecha']}|{item['publicacion']}"] = item
     res = sorted(list(mapa.values()), key=lambda x: x["fecha"])
     CACHE_CALENDARIO_INDEC = res
+    _CAL_INDEC_CACHE_TS = time.time()
     return res
 
 TRADUCCIONES_EVENTOS_USA = {
@@ -4546,9 +4561,10 @@ def ver_codicia_miedo(forzar: bool = Query(False)):
 
 @app.get("/api/calendario/economico")
 def ver_calendario_economico(desde: Optional[str] = Query(None), hasta: Optional[str] = Query(None)):
-    indec = extraer_calendario_indec()
+    if time.time() - _CAL_INDEC_CACHE_TS > 21600.0:
+        threading.Thread(target=extraer_calendario_indec, daemon=True).start()
     usa = extraer_calendario_usa()
-    return {"argentina": indec, "estados_unidos": usa, "updated": ULTIMA_ACTUALIZACION}
+    return {"argentina": CACHE_CALENDARIO_INDEC, "estados_unidos": usa, "updated": ULTIMA_ACTUALIZACION}
 
 @app.get("/dolar")
 def ver_dolar():
@@ -4621,6 +4637,8 @@ def _loop_sync_riesgo_pais_60s():
 def _iniciar_sync_riesgo_pais():
     threading.Thread(target=_loop_sync_riesgo_pais_60s, daemon=True).start()
     threading.Thread(target=obtener_codicia_miedo_cnn_y_sectores, daemon=True).start()
+    threading.Thread(target=extraer_calendario_usa, daemon=True).start()
+    threading.Thread(target=extraer_calendario_indec, daemon=True).start()
 
 if __name__ == "__main__":
     import uvicorn

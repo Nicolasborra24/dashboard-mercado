@@ -4309,7 +4309,14 @@
 
     window.sincronizarCalendarioEconomico = async function() {
       // 1. Backend FastAPI
-      const resp = await fetchJsonSeguro("/api/calendario/economico?t=" + Date.now());
+      let resp = null;
+      try {
+        const ctrlCal = new AbortController();
+        const tidCal = setTimeout(() => ctrlCal.abort(), 10000);
+        const rCal = await fetch("/api/calendario/economico?t=" + Date.now(), { signal: ctrlCal.signal, cache: "no-store" });
+        clearTimeout(tidCal);
+        if (rCal.ok) resp = await rCal.json();
+      } catch (e) {}
       if (resp) {
         if (Array.isArray(resp.argentina) && resp.argentina.length > 0) {
           const mapArg = {};
@@ -4352,6 +4359,64 @@
         } catch (e) {}
       }
 
+      // Respaldo directo FXStreet ES desde el navegador si el backend no trajo eventos de esta semana
+      const hoyArChk = window.obtenerFechaHoyArgentinaDate();
+      const semChk = window.obtenerRangoSemanaISO(hoyArChk, 0);
+      const haySemanaActual = (window.CALENDARIO_USA_DATA || []).some(ev => ev.fecha >= semChk.desde && ev.fecha <= semChk.hasta);
+      if (!haySemanaActual) {
+        const dDes = window.sumarDiasISO(hoyArChk, -7) + "T00:00:00Z";
+        const dHas = window.sumarDiasISO(hoyArChk, 14) + "T23:59:59Z";
+        const uFxsEs = "https://calendar-api.fxstreet.com/es/api/v1/eventDates/" + dDes + "/" + dHas + "?&volatilities=LOW&volatilities=MEDIUM&volatilities=HIGH&countries=US&rows=300";
+        for (const uTry of [uFxsEs, "https://corsproxy.io/?" + encodeURIComponent(uFxsEs)]) {
+          try {
+            const rf = await fetch(uTry, { cache: "no-store" });
+            if (!rf.ok) continue;
+            const arrF = await rf.json();
+            if (!Array.isArray(arrF) || arrF.length === 0) continue;
+            const fmtVal = (v, u, p) => {
+              if (v === null || v === undefined || v === "") return "-";
+              const s = String(Number(v)).replace(".", ",");
+              const pot = (!p || String(p).toUpperCase() === "ZERO") ? "" : String(p).toUpperCase();
+              const un = String(u || "").trim();
+              if (un === "$") return "$" + s + pot;
+              if (un === "%") return s + "%";
+              return s + pot + un;
+            };
+            const mapF = {};
+            arrF.forEach(ev => {
+              const dt = new Date(ev.dateUtc);
+              if (isNaN(dt.getTime())) return;
+              const isoAr = dt.toLocaleString("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
+              const fIso = isoAr.slice(0, 10), horaAr = isoAr.slice(11, 16);
+              const nom = String(ev.name || "").trim();
+              if (!nom) return;
+              const vol = String(ev.volatility || "MEDIUM").toUpperCase();
+              const imp = vol === "HIGH" ? 3 : (vol === "LOW" ? 1 : 2);
+              let resT = null;
+              if (ev.actual !== null && ev.actual !== undefined && ev.actual !== "") {
+                if (ev.consensus !== null && ev.consensus !== undefined && ev.consensus !== "") {
+                  if (Math.abs(Number(ev.actual) - Number(ev.consensus)) < 1e-9) resT = "en_linea";
+                  else if (ev.isBetterThanExpected === true) resT = "mejor";
+                  else if (ev.isBetterThanExpected === false) resT = "peor";
+                  else resT = Number(ev.actual) > Number(ev.consensus) ? "mejor" : "peor";
+                } else resT = "publicado";
+              }
+              mapF[fIso + "|" + horaAr + "|" + nom] = {
+                fecha: fIso, hora: horaAr, div: "US", evento: nom, importancia: imp,
+                actual: fmtVal(ev.actual, ev.unit, ev.potency),
+                prevision: fmtVal(ev.consensus, ev.unit, ev.potency),
+                anterior: fmtVal(ev.previous, ev.unit, ev.potency),
+                resultado: resT
+              };
+            });
+            const nuevosF = Object.values(mapF).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+            if (nuevosF.length > 0) {
+              window.CALENDARIO_USA_DATA = nuevosF;
+              break;
+            }
+          } catch (e) {}
+        }
+      }
       if (categoriaActiva === "calendario_economico") renderizar(true);
     };
 
