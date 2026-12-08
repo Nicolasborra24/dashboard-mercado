@@ -1602,17 +1602,18 @@ def obtener_reservas_bcra_1h() -> Dict[str, Any]:
             except Exception:
                 pass
 
-        # 2) Detectar saldo diario MULC (compró / vendió y cuánto) desde RSS financieros
+        # 2) Detectar saldo diario MULC SOLO con noticias publicadas HOY y sujeto directo BCRA
         mulc_accion = "NEUTRO"
-        mulc_texto = "MULC: Sin dato de cierre (16-18hs)"
-        q_mulc = quote("BCRA compro vendio dolares reservas hoy")
+        mulc_texto = "MULC: Sin intervención hoy"
+        from email.utils import parsedate_to_datetime
+        q_mulc = quote("BCRA compro vendio dolares MULC when:1d")
         urls_mulc = [
             "https://www.ambito.com/rss/pages/finanzas.xml",
-            "https://www.cronista.com/files/rss/finanzas-mercados.xml",
+            "https://www.infobae.com/arc/outboundfeeds/rss/category/economia/",
             f"https://news.google.com/rss/search?q={q_mulc}&hl=es-419&gl=AR&ceid=AR:es-419"
         ]
         pat_mulc = re.compile(
-            r"(?:bcra|banco central)[^\.]{0,65}?(compr[oó]|vendi[oó]|saldo comprador|saldo vendedor|adquiri[oó]|se desprendi[oó])[^\.]{0,45}?(?:u\$s|us\$|usd|\$)\s*([\d\.,]+)\s*(millones|m\b)?",
+            r"\b(?:el\s+)?(?:bcra|banco central)\b(?![^\.]{0,45}\b(?:tesoro|fmi|bancos)\b)[^\.,;]{0,28}?\b(compr[oó]|vendi[oó]|adquiri[oó]|se desprendi[oó]|termin[oó] con saldo comprador de|termin[oó] con saldo vendedor de)\b[^\.,;]{0,30}?(?:u\$s|us\$|usd)\s*([\d\.,]+)\s*(millones|m\b)?",
             re.IGNORECASE
         )
         for u_m in urls_mulc:
@@ -1621,8 +1622,18 @@ def obtener_reservas_bcra_1h() -> Dict[str, Any]:
                 if rm.status_code != 200:
                     continue
                 soup_m = BeautifulSoup(rm.content.decode("utf-8", errors="replace"), "html.parser")
-                for item_m in soup_m.find_all("item")[:25]:
-                    txt_m = item_m.get_text(" ", strip=True)
+                for item_m in soup_m.find_all("item")[:20]:
+                    pub_el = item_m.find("pubdate")
+                    if not pub_el:
+                        continue
+                    try:
+                        dt_pub = parsedate_to_datetime(pub_el.get_text(strip=True)).astimezone(tz_ar)
+                        if dt_pub.date() != hoy_ar.date():
+                            continue
+                    except Exception:
+                        continue
+                    tit_el = item_m.find("title")
+                    txt_m = tit_el.get_text(" ", strip=True) if tit_el else item_m.get_text(" ", strip=True)
                     m_hit = pat_mulc.search(txt_m)
                     if m_hit:
                         verbo = m_hit.group(1).lower()
