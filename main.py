@@ -771,8 +771,35 @@ def _extraer_rp_de_rava_perfil() -> Optional[Dict[str, float]]:
             pass
     return None
 
+_RP_YTD_BASE_CACHE = {"ts": 0.0, "anio": 2026, "base": 571.0}
+
+def _obtener_base_anual_rp() -> float:
+    from datetime import timezone, timedelta
+    anio_actual = datetime.now(timezone(timedelta(hours=-3))).year
+    if _RP_YTD_BASE_CACHE["anio"] == anio_actual and (time.time() - _RP_YTD_BASE_CACHE["ts"] < 86400.0) and _RP_YTD_BASE_CACHE["base"] > 0:
+        return _RP_YTD_BASE_CACHE["base"]
+    try:
+        r = GLOBAL_HTTP_SESSION.get(
+            "https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais",
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=5.0,
+            verify=False
+        )
+        if r.status_code == 200:
+            arr = r.json()
+            if isinstance(arr, list) and arr:
+                pref_ant = f"{anio_actual - 1}-12"
+                cierre_ant = [x for x in arr if str(x.get("fecha", "")).startswith(pref_ant) and x.get("valor")]
+                if cierre_ant:
+                    _RP_YTD_BASE_CACHE["base"] = float(cierre_ant[-1]["valor"])
+                    _RP_YTD_BASE_CACHE["anio"] = anio_actual
+                    _RP_YTD_BASE_CACHE["ts"] = time.time()
+    except Exception:
+        _RP_YTD_BASE_CACHE["ts"] = time.time() - 82800.0
+    return _RP_YTD_BASE_CACHE["base"]
+
 def _extraer_rp_de_bondterminal() -> Optional[Dict[str, float]]:
-    """Obtiene el Riesgo Pais oficial (ambitoValue) desde la API de BondTerminal."""
+    """Obtiene el Riesgo Pais oficial (ambitoValue) y sus variaciones reales (ambitoDeltas + YTD) desde BondTerminal."""
     hdrs = {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
         "Accept": "application/json, text/plain, */*",
@@ -784,6 +811,7 @@ def _extraer_rp_de_bondterminal() -> Optional[Dict[str, float]]:
             return None
         j = r.json()
         if isinstance(j, dict):
+            usa_ambito = j.get("ambitoValue") is not None
             val = j.get("ambitoValue")
             if val is None and isinstance(j.get("methodologyReplica"), dict):
                 val = j["methodologyReplica"].get("spreadBps")
@@ -792,13 +820,24 @@ def _extraer_rp_de_bondterminal() -> Optional[Dict[str, float]]:
             val_f = _parse_float_limpio(str(val)) if val is not None else None
             if val_f and 200 <= val_f <= 5000:
                 res: Dict[str, float] = {"ult": round(val_f, 2)}
-                deltas = j.get("deltas")
-                if isinstance(deltas, dict) and deltas.get("oneDay") is not None:
-                    d_bps = _parse_float_limpio(str(deltas.get("oneDay")))
-                    if d_bps is not None and (val_f - d_bps) > 0:
-                        pct = round((d_bps / (val_f - d_bps)) * 100.0, 2)
-                        if -40 <= pct <= 40:
-                            res["dia"] = pct
+                # Usar ambitoDeltas cuando el valor proviene de ambitoValue (no mezclar con deltas de weightedSpreadBps)
+                deltas = j.get("ambitoDeltas") if (usa_ambito and isinstance(j.get("ambitoDeltas"), dict)) else j.get("deltas")
+                if isinstance(deltas, dict):
+                    if deltas.get("oneDay") is not None:
+                        d_bps = _parse_float_limpio(str(deltas.get("oneDay")))
+                        if d_bps is not None and (val_f - d_bps) > 0:
+                            pct = round((d_bps / (val_f - d_bps)) * 100.0, 2)
+                            if -40 <= pct <= 40:
+                                res["dia"] = pct
+                    if deltas.get("oneMonth") is not None:
+                        m_bps = _parse_float_limpio(str(deltas.get("oneMonth")))
+                        if m_bps is not None and (val_f - m_bps) > 0:
+                            pct_m = round((m_bps / (val_f - m_bps)) * 100.0, 2)
+                            if -85 <= pct_m <= 250:
+                                res["mes"] = pct_m
+                base_anio = _obtener_base_anual_rp()
+                if base_anio and base_anio > 0:
+                    res["anio"] = round(((val_f - base_anio) / base_anio) * 100.0, 2)
                 return res
     except Exception:
         pass
@@ -4670,11 +4709,15 @@ def _loop_sync_riesgo_pais_60s():
             if bt and bt.get("ult"):
                 for item in CACHE_VARIABLES.get("indices", []):
                     if item.get("variable") == "RIESGO_PAIS":
-                        item["valor"] = bt["ult"]
+                        item["valor"] = round(float(bt["ult"]), 2)
+                        item["valor_formateado"] = f"{int(round(bt['ult'])):,} pb".replace(",", ".")
                         if "dia" in bt:
-                            for k_var in ("var_dia", "variacion", "dia"):
-                                if k_var in item:
-                                    item[k_var] = bt["dia"]
+                            item["variacion"] = _fmt_pct_con_signo(bt["dia"])
+                        if "mes" in bt:
+                            item["var_mes"] = _fmt_pct_con_signo(bt["mes"])
+                        if "anio" in bt:
+                            item["var_anio"] = _fmt_pct_con_signo(bt["anio"])
+                        item["fecha"] = f"Mes: {item.get('var_mes', '0,0%')} | Año: {item.get('var_anio', '0,0%')}"
                         try:
                             with open("/tmp/rp_ultimo_vivo.json", "w") as f_rp:
                                 json.dump(item, f_rp)
