@@ -4320,7 +4320,7 @@
       if (resp) {
         if (Array.isArray(resp.argentina) && resp.argentina.length > 0) {
           const mapArg = {};
-          [...window.CALENDARIO_INDEC_MULTIMES, ...window.CALENDARIO_INDEC_DATA, ...resp.argentina].forEach(it => {
+          resp.argentina.forEach(it => {
             if (it && it.fecha && it.publicacion) mapArg[it.fecha + "|" + it.publicacion] = it;
           });
           window.CALENDARIO_INDEC_DATA = Object.values(mapArg).sort((a, b) => a.fecha.localeCompare(b.fecha));
@@ -4332,31 +4332,6 @@
           });
           window.CALENDARIO_USA_DATA = Object.values(mapUsa).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
         }
-      }
-
-      // 2. Extracción directa en vivo de https://www.indec.gob.ar/Scripts/CalendarioFull.js desde el navegador
-      const urlIndecJS = "https://www.indec.gob.ar/Scripts/CalendarioFull.js";
-      const proxiesIndec = [
-        "https://api.allorigins.win/raw?url=" + encodeURIComponent(urlIndecJS),
-        "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(urlIndecJS),
-        "https://corsproxy.io/?" + encodeURIComponent(urlIndecJS)
-      ];
-      for (const pUrl of proxiesIndec) {
-        try {
-          const rJs = await fetch(pUrl);
-          if (rJs.ok) {
-            const txtJs = await rJs.text();
-            const evsIndec = window.parsearCalendarioFullJSCliente(txtJs);
-            if (evsIndec.length > 0) {
-              const mapA = {};
-              [...window.CALENDARIO_INDEC_DATA, ...evsIndec].forEach(it => {
-                mapA[it.fecha + "|" + it.publicacion] = it;
-              });
-              window.CALENDARIO_INDEC_DATA = Object.values(mapA).sort((a, b) => a.fecha.localeCompare(b.fecha));
-              break;
-            }
-          }
-        } catch (e) {}
       }
 
       // Respaldo directo FXStreet ES desde el navegador si el backend no trajo eventos de esta semana

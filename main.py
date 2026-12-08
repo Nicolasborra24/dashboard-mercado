@@ -3025,36 +3025,86 @@ def extraer_calendario_indec() -> List[Dict[str, Any]]:
 
 def _extraer_calendario_indec_interno() -> List[Dict[str, Any]]:
     global CACHE_CALENDARIO_INDEC, _CAL_INDEC_CACHE_TS
-    url_js = "https://www.indec.gob.ar/Scripts/CalendarioFull.js"
-    extraidos = []
-    sess = MAE_HTTP_SESSION
+    from datetime import timezone, timedelta
+    tz_ar = timezone(timedelta(hours=-3))
+    ahora_ar = datetime.now(tz_ar)
+    meses_indec = [
+        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+    ]
     hdrs = {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
         "Referer": "https://www.indec.gob.ar/indec/web/Calendario-Fecha-0"
     }
-    for u in [
-        url_js,
-        f"https://api.allorigins.win/raw?url={quote(url_js, safe='')}",
-        f"https://api.codetabs.com/v1/proxy?quest={quote(url_js, safe='')}",
-        f"https://corsproxy.io/?{quote(url_js, safe='')}"
-    ]:
+
+    # Ventana móvil oficial: mes anterior, mes actual y próximos 2 meses
+    objetivos = []
+    for delta_m in (-1, 0, 1, 2):
+        idx_total = (ahora_ar.year * 12 + (ahora_ar.month - 1)) + delta_m
+        y_m, m_m = divmod(idx_total, 12)
+        objetivos.append((y_m, m_m + 1))
+
+    def _fetch_mes_indec(par):
+        year, month = par
+        mes_slug = f"{meses_indec[month - 1]}-{year}"
+        url_mes = f"https://www.indec.gob.ar/Calendario/FiltrosCalendario/mes/{mes_slug}/es"
+        evs_mes = []
         try:
-            r = sess.get(u, headers=hdrs, timeout=2.5, verify=False)
-            if r.status_code == 200 and len(r.text) > 100:
-                extraidos = parsear_js_indec_completo(r.text)
-                if len(extraidos) > 5:
-                    break
+            r = MAE_HTTP_SESSION.get(url_mes, headers=hdrs, timeout=6.0, verify=False)
+            if r.status_code != 200 or "nro-dia" not in r.text:
+                return evs_mes
+            soup = BeautifulSoup(r.text, "html.parser")
+            for dia_div in soup.find_all("div", class_="nro-dia"):
+                dia_txt = dia_div.get_text(strip=True)
+                if not dia_txt.isdigit():
+                    continue
+                dia_num = int(dia_txt)
+                col_dia = dia_div.find_parent("div", class_="col-xl-3")
+                col_evs = col_dia.find_next_sibling("div", class_="col-xl-9") if col_dia else None
+                if not col_evs:
+                    continue
+                f_iso = f"{year}-{month:02d}-{dia_num:02d}"
+                for bloque in col_evs.find_all("div", class_="col-xl-10"):
+                    textos = bloque.find_all("div", class_="text-calendario")
+                    if not textos:
+                        continue
+                    pub = re.sub(r"\s+", " ", textos[0].get_text(" ", strip=True)).strip()
+                    hora = re.sub(r"\s+", " ", textos[1].get_text(" ", strip=True)).strip() if len(textos) > 1 else "16:00hs"
+                    a_el = bloque.find("a", href=True)
+                    href = a_el["href"].strip() if a_el else ""
+                    if href.startswith("/http"):
+                        href = href[1:]
+                    elif href.startswith("/"):
+                        href = "https://www.indec.gob.ar" + href
+                    elif not href.startswith("http"):
+                        href = "https://www.indec.gob.ar/indec/web/Calendario-Fecha-0"
+                    if pub:
+                        evs_mes.append({
+                            "fecha": f_iso,
+                            "hora": hora or "16:00hs",
+                            "publicacion": pub,
+                            "url": href
+                        })
         except Exception:
             pass
+        return evs_mes
 
-    mapa = {}
-    for item in CALENDARIO_INDEC_ANUAL + CALENDARIO_INDEC_BASE + CACHE_CALENDARIO_INDEC + extraidos:
-        if item.get("fecha") and item.get("publicacion"):
+    extraidos: List[Dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=4) as ex_in:
+        for lista_m in ex_in.map(_fetch_mes_indec, objetivos):
+            extraidos.extend(lista_m)
+
+    if extraidos:
+        mapa = {}
+        for item in extraidos:
             mapa[f"{item['fecha']}|{item['publicacion']}"] = item
-    res = sorted(list(mapa.values()), key=lambda x: x["fecha"])
-    CACHE_CALENDARIO_INDEC = res
-    _CAL_INDEC_CACHE_TS = time.time()
-    return res
+        res = sorted(list(mapa.values()), key=lambda x: x["fecha"])
+        CACHE_CALENDARIO_INDEC = res
+        _CAL_INDEC_CACHE_TS = time.time()
+        return res
+
+    return CACHE_CALENDARIO_INDEC
+
 
 TRADUCCIONES_EVENTOS_USA = {
     "Core CPI m/m": "IPC subyacente (Mensual)",
