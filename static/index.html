@@ -1645,7 +1645,8 @@
             const k = item.variable, v = parseFloat(item.valor);
             if (PRECIOS_ANTERIORES[k] !== undefined && !isNaN(v)) {
               if (Math.abs(v - PRECIOS_ANTERIORES[k]) >= 0.01) {
-                FLASH_REGISTRO[k] = v > PRECIOS_ANTERIORES[k] ? "flash-green" : "flash-red";
+                const invFlash = (k === "RIESGO_PAIS" || k === "INDICE_VIX");
+                FLASH_REGISTRO[k] = invFlash ? (v > PRECIOS_ANTERIORES[k] ? "flash-red" : "flash-green") : (v > PRECIOS_ANTERIORES[k] ? "flash-green" : "flash-red");
                 setTimeout(() => { FLASH_REGISTRO[k] = ""; }, 1400);
               } else {
                 FLASH_REGISTRO[k] = "";
@@ -1741,12 +1742,13 @@
           valor_formateado: "$" + Number(pv.venta).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         };
       }
+      const invertirColor = (item.variable === "RIESGO_PAIS" || item.variable === "INDICE_VIX");
       const variacion = String(item.variacion || "").replace(/Â/g, "").trim();
       let varBadge = `<span class="text-slate-400 num-editorial text-[11px] font-semibold flex items-center gap-1"><span class="text-[8px] opacity-70">▪</span><span>${variacion || "0,00%"}</span></span>`;
       if (variacion.includes("+")) {
-        varBadge = `<span class="text-emerald-400 num-editorial text-[11px] font-semibold flex items-center gap-1"><span class="text-[9px]">▲</span><span>${variacion}</span></span>`;
+        varBadge = `<span class="${invertirColor ? 'text-rose-400' : 'text-emerald-400'} num-editorial text-[11px] font-semibold flex items-center gap-1"><span class="text-[9px]">▲</span><span>${variacion}</span></span>`;
       } else if (variacion.includes("-") || variacion.includes("−")) {
-        varBadge = `<span class="text-rose-400 num-editorial text-[11px] font-semibold flex items-center gap-1"><span class="text-[9px]">▼</span><span>${variacion}</span></span>`;
+        varBadge = `<span class="${invertirColor ? 'text-emerald-400' : 'text-rose-400'} num-editorial text-[11px] font-semibold flex items-center gap-1"><span class="text-[9px]">▼</span><span>${variacion}</span></span>`;
       }
 
       let badgeBrecha = "";
@@ -1856,11 +1858,11 @@
             ${varBadge}
             ${!compacta && item.var_mes && item.var_anio ? `
               <div class="flex items-center gap-2 num-editorial text-[10px] text-slate-400">
-                <span>Mes <strong class="${String(item.var_mes).includes('-') ? 'text-rose-400' : 'text-emerald-400'} font-semibold">${item.var_mes}</strong></span>
-                <span>Año <strong class="${String(item.var_anio).includes('-') ? 'text-rose-400' : 'text-emerald-400'} font-semibold">${item.var_anio}</strong></span>
+                <span>Mes <strong class="${(String(item.var_mes).includes('-') || String(item.var_mes).includes('−')) ? (invertirColor ? 'text-emerald-400' : 'text-rose-400') : (invertirColor ? 'text-rose-400' : 'text-emerald-400')} font-semibold">${item.var_mes}</strong></span>
+                <span>Año <strong class="${(String(item.var_anio).includes('-') || String(item.var_anio).includes('−')) ? (invertirColor ? 'text-emerald-400' : 'text-rose-400') : (invertirColor ? 'text-rose-400' : 'text-emerald-400')} font-semibold">${item.var_anio}</strong></span>
               </div>
             ` : (item.var_anio ? `
-              <span class="num-editorial text-[10px] text-slate-400 truncate">Año: <strong class="${String(item.var_anio).includes('-') ? 'text-rose-400' : 'text-emerald-400'} font-semibold">${item.var_anio}</strong></span>
+              <span class="num-editorial text-[10px] text-slate-400 truncate">Año: <strong class="${(String(item.var_anio).includes('-') || String(item.var_anio).includes('−')) ? (invertirColor ? 'text-emerald-400' : 'text-rose-400') : (invertirColor ? 'text-rose-400' : 'text-emerald-400')} font-semibold">${item.var_anio}</strong></span>
             ` : `<span class="text-slate-500 text-[9px] truncate">${compacta && item.var_mes ? 'M: ' + item.var_mes : fecha}</span>`)}
           </div>
         </div>`;
