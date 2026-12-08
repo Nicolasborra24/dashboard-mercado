@@ -3696,8 +3696,19 @@
         return;
       }
       if (categoriaActiva === "calendario_licitaciones") {
+        if (!forzarReconstruccion && vistaMontadaActual === "calendario_licitaciones") return;
         vistaMontadaActual = "calendario_licitaciones";
         contenedor.innerHTML = window.renderizarSeccionCalendarioMAE();
+        return;
+      }
+      if (categoriaActiva === "calendario_economico") {
+        if (!forzarReconstruccion && vistaMontadaActual === "calendario_economico") return;
+        const listaPrev = document.getElementById("indec-lista-publicaciones");
+        const scrollPrev = listaPrev ? listaPrev.scrollTop : 0;
+        vistaMontadaActual = "calendario_economico";
+        contenedor.innerHTML = window.renderizarSeccionCalendarioEconomico();
+        const listaNueva = document.getElementById("indec-lista-publicaciones");
+        if (listaNueva && scrollPrev > 0) listaNueva.scrollTop = scrollPrev;
         return;
       }
 
@@ -4392,7 +4403,11 @@
           } catch (e) {}
         }
       }
-      if (categoriaActiva === "calendario_economico") renderizar(true);
+      const nuevoHashCal = JSON.stringify({ ar: window.CALENDARIO_INDEC_DATA, us: window.CALENDARIO_USA_DATA });
+      if (nuevoHashCal !== window._CAL_ECO_HASH) {
+        window._CAL_ECO_HASH = nuevoHashCal;
+        if (categoriaActiva === "calendario_economico") renderizar(true);
+      }
     };
 
     function filtrarCategoria(cat, ev) {
