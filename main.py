@@ -3070,114 +3070,182 @@ TRADUCCIONES_EVENTOS_USA = {
     "FOMC Meeting Minutes": "Actas de la reunión del FOMC de la Reserva Federal"
 }
 
-def extraer_calendario_usa() -> List[Dict[str, Any]]:
-    global CACHE_CALENDARIO_USA
-    from datetime import timezone, timedelta
-    tz_ar = timezone(timedelta(hours=-3))
-    ahora_ar = datetime.now(tz_ar)
-    d_desde = (ahora_ar - timedelta(days=7)).strftime("%Y-%m-%dT00:00:00Z")
-    d_hasta = (ahora_ar + timedelta(days=14)).strftime("%Y-%m-%dT23:59:59Z")
-    ts_now = int(time.time() * 1000)
-    extraidos = []
+_CAL_USA_CACHE_TS = 0.0
+_CAL_USA_LOCK = threading.Lock()
 
-    hdrs_std = {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "Accept": "application/json, text/plain, */*",
-        "Accept-Language": "es-ES,es;q=0.9"
-    }
-
-    # Fuente 1: FXStreet Calendar API en español (multi-semana abierta sin Cloudflare)
+def _formatear_valor_cal_usa(val: Any, unit: str = "", potency: str = "") -> str:
+    if val is None or val == "":
+        return "-"
     try:
-        url_fxs = f"https://calendar-api.fxstreet.com/en/api/v1/eventDates/{d_desde}/{d_hasta}?&volatilities=LOW&volatilities=MEDIUM&volatilities=HIGH&countries=US&rows=250"
-        r_fxs = GLOBAL_HTTP_SESSION.get(url_fxs, headers={**hdrs_std, "Origin": "https://www.fxstreet.es", "Referer": "https://www.fxstreet.es/calendario-economico"}, timeout=5.0)
-        if r_fxs.status_code == 200:
-            lista_fxs = r_fxs.json()
-            if isinstance(lista_fxs, list):
-                for ev in lista_fxs:
-                    dt_str = str(ev.get("dateUtc") or "")
-                    if not dt_str:
-                        continue
-                    try:
-                        dt_ar = datetime.fromisoformat(dt_str.replace("Z", "+00:00")).astimezone(tz_ar)
-                        f_iso = dt_ar.strftime("%Y-%m-%d")
-                        hora = dt_ar.strftime("%H:%M")
-                    except Exception:
-                        continue
-                    nom_raw = str(ev.get("name") or "").strip()
-                    if not nom_raw:
-                        continue
-                    nom = TRADUCCIONES_EVENTOS_USA.get(nom_raw, nom_raw)
-                    vol = str(ev.get("volatility") or "MEDIUM").upper()
-                    imp = 3 if vol == "HIGH" else (1 if vol == "LOW" else 2)
-                    un = str(ev.get("unit") or "")
-                    def _fv(v):
-                        if v is None or v == "":
-                            return "-"
-                        s = str(v).replace(".", ",")
-                        return s + un if un and un not in s else s
-                    extraidos.append({
-                        "fecha": f_iso,
-                        "hora": hora,
-                        "div": "US",
-                        "evento": nom,
-                        "importancia": imp,
-                        "actual": _fv(ev.get("actual")),
-                        "prevision": _fv(ev.get("consensus")),
-                        "anterior": _fv(ev.get("previous"))
-                    })
+        num = float(val)
+        s = f"{num:.3f}".rstrip("0").rstrip(".")
+        if s == "-0":
+            s = "0"
+        s = s.replace(".", ",")
     except Exception:
-        pass
+        s = str(val).replace(".", ",")
+    pot = "" if str(potency or "").upper() in ("", "ZERO", "NONE") else str(potency).upper()
+    un = str(unit or "").strip()
+    if un == "$":
+        return f"${s}{pot}"
+    if un == "%":
+        return f"{s}%"
+    return f"{s}{pot}{un}"
 
-    # Fuente 2: Investing AWS en español para los eventos y resultados en vivo de hoy
+def extraer_calendario_usa(forzar: bool = False) -> List[Dict[str, Any]]:
+    global CACHE_CALENDARIO_USA, _CAL_USA_CACHE_TS
+    now = time.time()
+    if not forzar and (now - _CAL_USA_CACHE_TS < 60.0) and CACHE_CALENDARIO_USA:
+        return CACHE_CALENDARIO_USA
+    if not _CAL_USA_LOCK.acquire(blocking=False):
+        return CACHE_CALENDARIO_USA
+
     try:
-        r_aws = GLOBAL_HTTP_SESSION.get(
-            f"https://e1-0850197d5e074be58352ddc860645af6.ecs.us-east-1.on.aws/events?cee=no&lang=es&_t={ts_now}",
-            headers={**hdrs_std, "Origin": "https://es.investing.com", "Referer": "https://es.investing.com/economic-calendar/"},
-            timeout=4.0
-        )
-        if r_aws.status_code == 200:
-            data = r_aws.json()
-            lista = data if isinstance(data, list) else (data.get("events") or data.get("data") or [])
-            for ev in lista:
-                cur = str(ev.get("country") or ev.get("currency") or "").upper()
-                if cur not in ("USD", "US"):
-                    continue
-                f_raw = str(ev.get("occurrence_time") or ev.get("date") or "")
-                try:
-                    dt_ar = datetime.fromisoformat(f_raw.replace("Z", "+00:00")).astimezone(tz_ar)
-                    f_iso = dt_ar.strftime("%Y-%m-%d")
-                    hora = dt_ar.strftime("%H:%M")
-                except Exception:
-                    continue
-                nom = str(ev.get("title") or ev.get("event") or ev.get("name") or "").strip()
-                if not nom:
-                    continue
-                imp_raw = str(ev.get("importance") or ev.get("impact") or "2").lower()
-                imp = 3 if imp_raw in ("3", "high") else (1 if imp_raw in ("1", "low") else 2)
-                extraidos.append({
-                    "fecha": f_iso,
-                    "hora": hora,
-                    "div": "US",
-                    "evento": nom,
-                    "importancia": imp,
-                    "actual": str(ev.get("actual") if ev.get("actual") not in (None, "") else "-").replace(".", ","),
-                    "prevision": str(ev.get("forecast") or ev.get("prevision") or "-").replace(".", ","),
-                    "anterior": str(ev.get("previous") or ev.get("anterior") or "-").replace(".", ",")
-                })
-    except Exception:
-        pass
+        from datetime import timezone, timedelta
+        tz_ar = timezone(timedelta(hours=-3))
+        ahora_ar = datetime.now(tz_ar)
+        d_desde = (ahora_ar - timedelta(days=7)).strftime("%Y-%m-%dT00:00:00Z")
+        d_hasta = (ahora_ar + timedelta(days=14)).strftime("%Y-%m-%dT23:59:59Z")
+        extraidos: List[Dict[str, Any]] = []
 
-    mapa = {}
-    for item in CALENDARIO_USA_BASE + CACHE_CALENDARIO_USA + extraidos:
-        if item.get("fecha") and item.get("evento"):
-            clave = f"{item['fecha']}|{item['hora']}|{item['evento']}"
-            if clave in mapa and item.get("actual") in ("-", "", None) and mapa[clave].get("actual") not in ("-", "", None):
-                continue
-            mapa[clave] = item
+        hdrs_std = {
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "es-ES,es;q=0.9"
+        }
 
-    res = sorted(list(mapa.values()), key=lambda x: (x["fecha"], x["hora"]))
-    CACHE_CALENDARIO_USA = res
-    return res
+        # Fuente 1 (Principal): FXStreet Calendar API en español (datos en vivo + isBetterThanExpected)
+        try:
+            url_fxs = f"https://calendar-api.fxstreet.com/es/api/v1/eventDates/{d_desde}/{d_hasta}?&volatilities=LOW&volatilities=MEDIUM&volatilities=HIGH&countries=US&rows=300"
+            r_fxs = GLOBAL_HTTP_SESSION.get(
+                url_fxs,
+                headers={**hdrs_std, "Origin": "https://www.fxstreet.es", "Referer": "https://www.fxstreet.es/calendario-economico"},
+                timeout=6.0
+            )
+            if r_fxs.status_code == 200:
+                lista_fxs = r_fxs.json()
+                if isinstance(lista_fxs, list):
+                    for ev in lista_fxs:
+                        dt_str = str(ev.get("dateUtc") or "")
+                        if not dt_str:
+                            continue
+                        try:
+                            dt_ar = datetime.fromisoformat(dt_str.replace("Z", "+00:00")).astimezone(tz_ar)
+                            f_iso = dt_ar.strftime("%Y-%m-%d")
+                            hora = dt_ar.strftime("%H:%M")
+                        except Exception:
+                            continue
+                        nom = str(ev.get("name") or "").strip()
+                        if not nom:
+                            continue
+                        vol = str(ev.get("volatility") or "MEDIUM").upper()
+                        imp = 3 if vol == "HIGH" else (1 if vol == "LOW" else 2)
+                        un = str(ev.get("unit") or "")
+                        pot = str(ev.get("potency") or "")
+                        act_raw = ev.get("actual")
+                        cons_raw = ev.get("consensus")
+                        prev_raw = ev.get("previous")
+                        better = ev.get("isBetterThanExpected")
+
+                        resultado = None
+                        if act_raw is not None and act_raw != "":
+                            if cons_raw is not None and cons_raw != "":
+                                try:
+                                    if abs(float(act_raw) - float(cons_raw)) < 1e-9:
+                                        resultado = "en_linea"
+                                    elif better is True:
+                                        resultado = "mejor"
+                                    elif better is False:
+                                        resultado = "peor"
+                                    else:
+                                        resultado = "mejor" if float(act_raw) > float(cons_raw) else "peor"
+                                except Exception:
+                                    resultado = "publicado"
+                            else:
+                                resultado = "publicado"
+
+                        extraidos.append({
+                            "fecha": f_iso,
+                            "hora": hora,
+                            "div": "US",
+                            "evento": nom,
+                            "importancia": imp,
+                            "actual": _formatear_valor_cal_usa(act_raw, un, pot),
+                            "prevision": _formatear_valor_cal_usa(cons_raw, un, pot),
+                            "anterior": _formatear_valor_cal_usa(prev_raw, un, pot),
+                            "resultado": resultado
+                        })
+        except Exception:
+            pass
+
+        # Fuente 2 (Respaldo automático): TradingView Economic Calendar API
+        if len(extraidos) < 5:
+            try:
+                url_tv = f"https://economic-calendar.tradingview.com/events?from={d_desde}&to={d_hasta}&countries=US"
+                r_tv = GLOBAL_HTTP_SESSION.get(
+                    url_tv,
+                    headers={**hdrs_std, "Origin": "https://es.tradingview.com", "Referer": "https://es.tradingview.com/"},
+                    timeout=6.0
+                )
+                if r_tv.status_code == 200:
+                    lista_tv = r_tv.json().get("result") or []
+                    for ev in lista_tv:
+                        dt_str = str(ev.get("date") or "")
+                        if not dt_str:
+                            continue
+                        try:
+                            dt_ar = datetime.fromisoformat(dt_str.replace("Z", "+00:00")).astimezone(tz_ar)
+                            f_iso = dt_ar.strftime("%Y-%m-%d")
+                            hora = dt_ar.strftime("%H:%M")
+                        except Exception:
+                            continue
+                        nom_raw = str(ev.get("title") or "").strip()
+                        if not nom_raw:
+                            continue
+                        nom = TRADUCCIONES_EVENTOS_USA.get(nom_raw, nom_raw)
+                        imp_tv = int(ev.get("importance") or 0)
+                        imp = 3 if imp_tv >= 1 else (2 if imp_tv == 0 else 1)
+                        un = str(ev.get("unit") or "")
+                        scale = str(ev.get("scale") or "")
+                        act_raw = ev.get("actual")
+                        cons_raw = ev.get("forecast")
+                        prev_raw = ev.get("previous")
+                        resultado = None
+                        if act_raw is not None and act_raw != "":
+                            if cons_raw is not None and cons_raw != "":
+                                try:
+                                    diff = float(act_raw) - float(cons_raw)
+                                    resultado = "en_linea" if abs(diff) < 1e-9 else ("mejor" if diff > 0 else "peor")
+                                except Exception:
+                                    resultado = "publicado"
+                            else:
+                                resultado = "publicado"
+                        extraidos.append({
+                            "fecha": f_iso,
+                            "hora": hora,
+                            "div": "US",
+                            "evento": nom,
+                            "importancia": imp,
+                            "actual": _formatear_valor_cal_usa(act_raw, un, scale),
+                            "prevision": _formatear_valor_cal_usa(cons_raw, un, scale),
+                            "anterior": _formatear_valor_cal_usa(prev_raw, un, scale),
+                            "resultado": resultado
+                        })
+            except Exception:
+                pass
+
+        if extraidos:
+            mapa = {}
+            for item in extraidos:
+                clave = f"{item['fecha']}|{item['hora']}|{item['evento']}"
+                mapa[clave] = item
+            res = sorted(list(mapa.values()), key=lambda x: (x["fecha"], x["hora"]))
+            CACHE_CALENDARIO_USA = res
+            _CAL_USA_CACHE_TS = time.time()
+        return CACHE_CALENDARIO_USA
+    finally:
+        _CAL_USA_LOCK.release()
+
 
 def fetch_licitaciones_mae() -> List[Dict[str, Any]]:
     fetch_estado_mae()

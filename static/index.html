@@ -2481,14 +2481,28 @@
 
           const filasEv = porFecha[fIso].map(ev => {
             const estrellas = [1, 2, 3].map(n => `<i class="fa-solid fa-star text-[11px] ${n <= (ev.importancia || 2) ? 'text-amber-400' : 'text-slate-700'}"></i>`).join(" ");
-            let claseActual = "text-slate-300 font-semibold";
+            let claseActual = "text-slate-400 font-semibold";
+            let badgeRes = "";
             if (ev.actual && ev.actual !== "-") {
-              const vAct = parseFloat(String(ev.actual).replace(",", "."));
-              const vPrev = parseFloat(String(ev.prevision).replace(",", "."));
-              if (!isNaN(vAct) && !isNaN(vPrev)) {
-                claseActual = vAct >= vPrev ? "text-emerald-400 font-extrabold" : "text-rose-400 font-extrabold";
-              } else {
+              let resTipo = ev.resultado || null;
+              if (!resTipo && ev.prevision && ev.prevision !== "-") {
+                const vAct = parseNumSeguro(ev.actual);
+                const vPrev = parseNumSeguro(ev.prevision);
+                if (!isNaN(vAct) && !isNaN(vPrev)) {
+                  resTipo = Math.abs(vAct - vPrev) < 1e-9 ? "en_linea" : (vAct > vPrev ? "mejor" : "peor");
+                }
+              }
+              if (resTipo === "mejor") {
                 claseActual = "text-emerald-400 font-extrabold";
+                badgeRes = '<span class="ml-1.5 inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">Mejor</span>';
+              } else if (resTipo === "peor") {
+                claseActual = "text-rose-400 font-extrabold";
+                badgeRes = '<span class="ml-1.5 inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35">Peor</span>';
+              } else if (resTipo === "en_linea") {
+                claseActual = "text-sky-300 font-extrabold";
+                badgeRes = '<span class="ml-1.5 inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/35">En línea</span>';
+              } else {
+                claseActual = "text-white font-bold";
               }
             }
             return `
@@ -2497,9 +2511,9 @@
                 <td class="py-3 px-3 whitespace-nowrap"><span class="inline-flex items-center gap-1.5 font-semibold text-slate-200"><span>🇺🇸</span><span>${ev.div || "US"}</span></span></td>
                 <td class="py-3 px-4 font-semibold text-white">${ev.evento}</td>
                 <td class="py-3 px-3 text-center whitespace-nowrap">${estrellas}</td>
-                <td class="py-3 px-4 text-right font-mono ${claseActual}">${ev.actual || "-"}</td>
-                <td class="py-3 px-4 text-right font-mono text-slate-300">${ev.prevision || "-"}</td>
-                <td class="py-3 px-4 text-right font-mono text-slate-400">${ev.anterior || "-"}</td>
+                <td class="py-3 px-4 text-right font-mono whitespace-nowrap ${claseActual}">${ev.actual || "-"}${badgeRes}</td>
+                <td class="py-3 px-4 text-right font-mono text-slate-300 whitespace-nowrap">${ev.prevision || "-"}</td>
+                <td class="py-3 px-4 text-right font-mono text-slate-400 whitespace-nowrap">${ev.anterior || "-"}</td>
               </tr>`;
           }).join("");
 
@@ -4307,7 +4321,7 @@
         if (Array.isArray(resp.estados_unidos) && resp.estados_unidos.length > 0) {
           const mapUsa = {};
           resp.estados_unidos.forEach(it => {
-            if (it && it.fecha && it.evento) mapUsa[it.fecha + "|" + it.evento] = it;
+            if (it && it.fecha && it.evento) mapUsa[it.fecha + "|" + (it.hora || "") + "|" + it.evento] = it;
           });
           window.CALENDARIO_USA_DATA = Object.values(mapUsa).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
         }
@@ -4338,102 +4352,6 @@
         } catch (e) {}
       }
 
-      // 3. Extracción directa en vivo multi-día de Investing (endpoints.investing.com + AWS + ForexFactory)
-      const tsNow = Date.now();
-      const hoyDateJs = window.obtenerFechaHoyArgentinaDate();
-      const dDesdeJs = window.sumarDiasISO(hoyDateJs, -7);
-      const dHastaJs = window.sumarDiasISO(hoyDateJs, 14);
-      const urlsUsaVivo = [
-        "https://calendar-api.fxstreet.com/en/api/v1/eventDates/" + dDesdeJs + "T00:00:00Z/" + dHastaJs + "T23:59:59Z?&volatilities=LOW&volatilities=MEDIUM&volatilities=HIGH&countries=US&rows=250",
-        "https://e1-0850197d5e074be58352ddc860645af6.ecs.us-east-1.on.aws/events?cee=no&lang=es&_t=" + tsNow
-      ];
-      const proxiesUsa = [];
-      urlsUsaVivo.forEach(uBase => {
-        proxiesUsa.push(uBase);
-        proxiesUsa.push("https://corsproxy.io/?" + encodeURIComponent(uBase));
-        proxiesUsa.push("https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(uBase));
-      });
-      const tradMap = {
-        "Core CPI m/m": "IPC subyacente (Mensual)",
-        "CPI m/m": "IPC (Mensual)",
-        "CPI y/y": "IPC (Anual)",
-        "Core PPI m/m": "IPP subyacente (Mensual)",
-        "PPI m/m": "IPP (Mensual)",
-        "Unemployment Claims": "Nuevas peticiones de subsidio por desempleo",
-        "Core Retail Sales m/m": "Ventas minoristas subyacentes (Mensual)",
-        "Retail Sales m/m": "Ventas minoristas (Mensual)",
-        "Empire State Manufacturing Index": "Índice manufacturero Empire State",
-        "Industrial Production m/m": "Producción industrial (Mensual)",
-        "Fed Chair Powell Speaks": "Comparecencia de Jerome Powell, presidente de la Fed",
-        "Crude Oil Inventories": "Inventarios de petróleo crudo de la AIE",
-        "Philly Fed Manufacturing Index": "Índice manufacturero de la Fed de Filadelfia",
-        "Existing Home Sales": "Ventas de viviendas de segunda mano",
-        "Flash Manufacturing PMI": "PMI manufacturero de S&P Global (Preliminar)",
-        "Flash Services PMI": "PMI de servicios de S&P Global (Preliminar)",
-        "Revised UoM Consumer Sentiment": "Confianza del consumidor de la Universidad de Michigan",
-        "Prelim UoM Consumer Sentiment": "Confianza del consumidor de la Universidad de Michigan",
-        "Building Permits": "Permisos de construcción",
-        "Housing Starts": "Inicios de construcción de viviendas",
-        "10-y Bond Auction": "Subasta de bonos del Tesoro a 10 años (UST 10Y)",
-        "30-y Bond Auction": "Subasta de bonos del Tesoro a 30 años (UST 30Y)"
-      };
-      const mapU = {};
-      window.CALENDARIO_USA_DATA.forEach(x => { mapU[x.fecha + "|" + x.hora + "|" + x.evento] = x; });
-      let huboNuevosUsa = false;
-      for (const u of proxiesUsa) {
-        try {
-          const rAws = await fetch(u, { cache: "no-store" });
-          if (rAws.ok) {
-            const dAws = await rAws.json();
-            const arr = Array.isArray(dAws) ? dAws : (dAws.occurrences || dAws.events || dAws.data || dAws.items || []);
-            if (Array.isArray(arr) && arr.length > 0) {
-              arr.forEach(ev => {
-                const cur = String(ev.country || ev.currency || ev.div || ev.country_code || "").toUpperCase().trim();
-                const cId = String(ev.country_id || ev.countryId || "");
-                if (cur && !["USD", "US", "USA", "UNITED STATES", "EE.UU.", "ESTADOS UNIDOS"].includes(cur) && cId !== "5") return;
-                if (!cur && cId && cId !== "5") return;
-                const nomRaw = String(ev.long_name || ev.short_name || ev.title || ev.event || ev.name || "").trim();
-                const nom = tradMap[nomRaw] || nomRaw;
-                const rawIsoEv = String(ev.dateUtc || ev.occurrence_time || ev.date || ev.fecha || ev.datetime || "");
-                let fRaw = rawIsoEv.slice(0, 10);
-                let horaAr = String(ev.hora || "10:30");
-                if (rawIsoEv.includes("T")) {
-                  const dtObj = new Date(rawIsoEv);
-                  if (!isNaN(dtObj.getTime())) {
-                    const strArIso = dtObj.toLocaleString("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
-                    fRaw = strArIso.slice(0, 10);
-                    horaAr = strArIso.slice(11, 16);
-                  }
-                }
-                const impRaw = String(ev.volatility || ev.importance || ev.impact || "2").toLowerCase();
-                if (impRaw === "holiday" || impRaw === "non-economic" || impRaw === "0") return;
-                const impNum = (impRaw === "high" || impRaw === "3") ? 3 : ((impRaw === "low" || impRaw === "1") ? 1 : 2);
-                if (nom && /^202\d-\d{2}-\d{2}$/.test(fRaw)) {
-                  const kU = fRaw + "|" + horaAr + "|" + nom;
-                  const un = ev.unit || "";
-                  const actStr = ev.actual !== null && ev.actual !== undefined && ev.actual !== "" ? String(ev.actual).replace(".", ",") + un : ((mapU[kU] && mapU[kU].actual) || "-");
-                  const prevStr = (ev.forecast || ev.consensus) ? String(ev.forecast || ev.consensus).replace(".", ",") + un : ((mapU[kU] && mapU[kU].prevision) || "-");
-                  const antStr = ev.previous ? String(ev.previous).replace(".", ",") + un : ((mapU[kU] && mapU[kU].anterior) || "-");
-                  mapU[kU] = {
-                    fecha: fRaw,
-                    hora: horaAr,
-                    div: "US",
-                    evento: nom,
-                    importancia: impNum,
-                    actual: actStr,
-                    prevision: prevStr,
-                    anterior: antStr
-                  };
-                  huboNuevosUsa = true;
-                }
-              });
-            }
-          }
-        } catch (e) {}
-      }
-      if (huboNuevosUsa) {
-        window.CALENDARIO_USA_DATA = Object.values(mapU).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
-      }
       if (categoriaActiva === "calendario_economico") renderizar(true);
     };
 
