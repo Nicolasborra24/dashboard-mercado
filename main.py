@@ -1268,7 +1268,7 @@ def obtener_datos_indicadores() -> List[Dict[str, Any]]:
                                 if cat == "indices":
                                     item_dict["subcategoria"] = "argentina"
                                 items.append(item_dict)
-                                if cod in CACHE_TASAS_PERSISTENTE and cod != "TASA_PLAZO_FIJO":
+                                if cod in CACHE_TASAS_PERSISTENTE and cod not in ("TASA_PLAZO_FIJO", "RESERVAS_USD"):
                                     CACHE_TASAS_PERSISTENTE[cod] = dict(item_dict)
                                 cargadas.add(cod)
     except Exception:
@@ -1557,16 +1557,17 @@ def obtener_reservas_bcra_1h() -> Dict[str, Any]:
         var_pct = 0.0
         fecha_dato = hoy_ar.strftime("%d %b %Y")
 
-        # 1) API Oficial BCRA: últimos datos de Reservas Internacionales (idVariable = 1)
+        # 1) API Oficial BCRA v4.0: últimos datos de Reservas Internacionales (idVariable = 1)
         try:
             r_b = GLOBAL_HTTP_SESSION.get(
-                f"https://api.bcra.gob.ar/estadisticas/v2.0/datosvariable/1/{desde_s}/{hasta_s}",
+                "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/1?limit=5",
                 headers={"User-Agent": "Mozilla/5.0"},
                 timeout=4.5,
                 verify=False
             )
             if r_b.status_code == 200:
-                rows = r_b.json().get("results") or []
+                results_v4 = r_b.json().get("results") or []
+                rows = (results_v4[0].get("detalle") or []) if results_v4 else []
                 rows = [x for x in rows if x.get("valor") is not None]
                 rows.sort(key=lambda x: str(x.get("fecha", "")))
                 if rows:
@@ -1580,21 +1581,24 @@ def obtener_reservas_bcra_1h() -> Dict[str, Any]:
         except Exception:
             pass
 
-        # Respaldo con principalesvariables si datosvariable falló
+        # Respaldo con wp-json oficial del BCRA si v4.0 falló
         if stock_actual is None:
             try:
                 r_p = GLOBAL_HTTP_SESSION.get(
-                    "https://api.bcra.gob.ar/estadisticas/v2.0/principalesvariables",
+                    "https://www.bcra.gob.ar/wp-json/bcra/v1/variables-principales?lang=es",
                     headers={"User-Agent": "Mozilla/5.0"},
                     timeout=4.0,
                     verify=False
                 )
                 if r_p.status_code == 200:
-                    for it in (r_p.json().get("results") or []):
-                        if str(it.get("idVariable")) == "1" and it.get("valor"):
-                            stock_actual = float(it["valor"])
-                            fecha_dato = str(it.get("fecha", fecha_dato))
-                            break
+                    vars_wp = ((r_p.json().get("data") or {}).get("variables") or [])
+                    for it in vars_wp:
+                        if str(it.get("idVariable")) == "1" or "reservas" in str(it.get("principal", "")).lower():
+                            v_raw = it.get("valor_raw") if it.get("valor_raw") is not None else normalizar_valor(it.get("valor"))
+                            if v_raw:
+                                stock_actual = float(v_raw)
+                                fecha_dato = str(it.get("fecha_raw") or it.get("fecha") or fecha_dato)
+                                break
             except Exception:
                 pass
 
@@ -1699,6 +1703,7 @@ def obtener_datos_tasas_sjb() -> List[Dict[str, Any]]:
                     CACHE_TASAS_PERSISTENTE["TASA_PASES"] = {"variable": "TASA_PASES", "descripcion": "Tasa de Pases Pasivos BCRA", "categoria": "tasas_y_monetario", "valor_formateado": fmt_tna, "variacion": "0,0%", "valor": v_n, "fecha": fec_hoy}
     except Exception:
         pass
+    obtener_reservas_bcra_1h()
     obtener_promedio_plazo_fijo_bcra()
     obtener_rendimiento_billeteras()
     _actualizar_cauciones_en_vivo()
@@ -3303,10 +3308,12 @@ def worker_refresco_continuo():
                 if k_pers not in mapa_tasas:
                     mapa_tasas[k_pers] = obj_pers
 
-            existentes_tasas = {x.get("variable") for x in nuevo_agrupado["tasas_y_monetario"]}
             for k_t, item_t in mapa_tasas.items():
-                if k_t not in existentes_tasas:
+                idx_t = next((i for i, x in enumerate(nuevo_agrupado["tasas_y_monetario"]) if x.get("variable") == k_t), None)
+                if idx_t is None:
                     nuevo_agrupado["tasas_y_monetario"].append(item_t)
+                elif k_t in ("RESERVAS_USD", "TASA_PLAZO_FIJO"):
+                    nuevo_agrupado["tasas_y_monetario"][idx_t] = item_t
 
             if res_futuro:
                 nuevo_agrupado["dolar_y_cambiario"].append(res_futuro)
