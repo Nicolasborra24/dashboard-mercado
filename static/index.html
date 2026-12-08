@@ -2453,7 +2453,7 @@
       else if (window.usaFiltroActivo === "proxima_semana") { dIni = semProxima.desde; dFin = semProxima.hasta; }
       else if (window.usaFiltroActivo === "custom") { dIni = window.usaCustomDesde || semActual.desde; dFin = window.usaCustomHasta || semProxima.hasta; }
 
-      const eventos = window.CALENDARIO_USA_DATA.filter(ev => ev.fecha >= dIni && ev.fecha <= dFin);
+      const eventos = window.CALENDARIO_USA_DATA.filter(ev => ev.fecha >= dIni && ev.fecha <= dFin && Number(ev.importancia) === 3);
       const porFecha = {};
       eventos.forEach(ev => {
         if (!porFecha[ev.fecha]) porFecha[ev.fecha] = [];
@@ -2616,7 +2616,7 @@
                   <i class="fa-solid fa-flag-usa text-blue-400 text-xs"></i>
                   <span>Estados Unidos</span>
                 </span>
-                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-blue-300">${window.CALENDARIO_USA_DATA.length}</span>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-blue-300">${window.CALENDARIO_USA_DATA.filter(e => Number(e.importancia) === 3).length}</span>
               </button>
               </div>
             </aside>
@@ -4366,7 +4366,7 @@
       if (!haySemanaActual) {
         const dDes = window.sumarDiasISO(hoyArChk, -7) + "T00:00:00Z";
         const dHas = window.sumarDiasISO(hoyArChk, 14) + "T23:59:59Z";
-        const uFxsEs = "https://calendar-api.fxstreet.com/es/api/v1/eventDates/" + dDes + "/" + dHas + "?&volatilities=LOW&volatilities=MEDIUM&volatilities=HIGH&countries=US&rows=300";
+        const uFxsEs = "https://calendar-api.fxstreet.com/es/api/v1/eventDates/" + dDes + "/" + dHas + "?&volatilities=HIGH&countries=US&rows=300";
         for (const uTry of [uFxsEs, "https://corsproxy.io/?" + encodeURIComponent(uFxsEs)]) {
           try {
             const rf = await fetch(uTry, { cache: "no-store" });
