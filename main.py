@@ -387,13 +387,13 @@ CACHE_LICITACIONES_MAE: List[Dict[str, Any]] = []
 
 CACHE_TASAS_PERSISTENTE: Dict[str, Dict[str, Any]] = {
     "RESERVAS_USD": {"variable": "RESERVAS_USD", "descripcion": "Reservas Internacionales BCRA", "categoria": "tasas_y_monetario", "valor_formateado": "US$ 48.698 M", "variacion": "0,00%", "valor": 48698.0, "mulc_accion": "NEUTRO", "mulc_texto": "MULC: Esperando cierre 16-18hs", "fecha": "BCRA • Act. 1h"},
-    "TASA_TAMAR": {"variable": "TASA_TAMAR", "descripcion": "Tasa Referencia TAMAR", "categoria": "tasas_y_monetario", "valor_formateado": "34,25% TNA", "variacion": "0,0%", "valor": 34.25, "fecha": "Mercado"},
-    "TASA_BADLAR": {"variable": "TASA_BADLAR", "descripcion": "Tasa BADLAR", "categoria": "tasas_y_monetario", "valor_formateado": "32,50% TNA", "variacion": "0,0%", "valor": 32.50, "fecha": "Mercado"},
+    "TASA_TAMAR": {"variable": "TASA_TAMAR", "descripcion": "Tasa Referencia TAMAR (TEA 27,51%)", "categoria": "tasas_y_monetario", "valor_formateado": "24,56% TNA", "variacion": "-0,19 pp", "valor": 24.5625, "fecha": "BCRA Oficial"},
+    "TASA_BADLAR": {"variable": "TASA_BADLAR", "descripcion": "Tasa BADLAR (TEA 24,42%)", "categoria": "tasas_y_monetario", "valor_formateado": "22,06% TNA", "variacion": "-1,50 pp", "valor": 22.0625, "fecha": "BCRA Oficial"},
     "TASA_BILLETERAS_PROM": {"variable": "TASA_BILLETERAS_PROM", "descripcion": "Tasa Billeteras Promedio", "categoria": "tasas_y_monetario", "valor_formateado": "19,77% TNA", "variacion": "0,0%", "valor": 19.77, "fecha": "Prom. 20 billeteras • Act. 24h"},
     "TASA_PLAZO_FIJO": {"variable": "TASA_PLAZO_FIJO", "descripcion": "Tasa Plazo Fijo 30d (Prom. BCRA)", "categoria": "tasas_y_monetario", "valor_formateado": "20,44% TNA", "variacion": "0,0%", "valor": 20.44, "fecha": "BCRA Oficial (29 bancos)"},
     "TASA_CALL": {"variable": "TASA_CALL", "descripcion": "Tasa Call Interbancaria en Pesos", "categoria": "tasas_y_monetario", "valor_formateado": "21,66% TNA", "variacion": "0,0%", "valor": 21.66, "fecha": "Mercado"},
-    "TASA_TM20": {"variable": "TASA_TM20", "descripcion": "Tasa TM20 en Pesos", "categoria": "tasas_y_monetario", "valor_formateado": "22,00% TNA", "variacion": "0,0%", "valor": 22.0, "fecha": "Mercado"},
-    "TASA_PASES": {"variable": "TASA_PASES", "descripcion": "Tasa de Pases Pasivos BCRA", "categoria": "tasas_y_monetario", "valor_formateado": "22,06% TNA", "variacion": "0,0%", "valor": 22.06, "fecha": "Mercado"},
+    "TASA_TM20": {"variable": "TASA_TM20", "descripcion": "Tasa TM20 (TEA 25,11%)", "categoria": "tasas_y_monetario", "valor_formateado": "22,63% TNA", "variacion": "-1,38 pp", "valor": 22.625, "fecha": "BCRA Oficial"},
+    "TASA_PASES": {"variable": "TASA_PASES", "descripcion": "Tasa de Pases 1d (3ros)", "categoria": "tasas_y_monetario", "valor_formateado": "25,98% TNA", "variacion": "+1,74 pp", "valor": 25.98, "fecha": "BCRA Oficial"},
     "TASA_CAUCION_1D": {"variable": "TASA_CAUCION_1D", "descripcion": "Caución Bursátil 1 Día (Pesos)", "categoria": "tasas_y_monetario", "valor_formateado": "14,10% TNA", "variacion": "-", "var_mes": "-21,7%", "var_anio": "-88,3%", "valor": 14.10, "fecha": "Mes: -21,7% | Año: -88,3%"},
     "TASA_CAUCION_7D": {"variable": "TASA_CAUCION_7D", "descripcion": "Caución Bursátil 7 Días (Pesos)", "categoria": "tasas_y_monetario", "valor_formateado": "15,10% TNA", "variacion": "-", "var_mes": "-22,2%", "var_anio": "-31,4%", "valor": 15.10, "fecha": "Mes: -22,2% | Año: -31,4%"},
     "TASA_CAUCION_14D": {"variable": "TASA_CAUCION_14D", "descripcion": "Caución Bursátil 14 Días (Pesos)", "categoria": "tasas_y_monetario", "valor_formateado": "17,10% TNA", "variacion": "-", "var_mes": "-10,9%", "var_anio": "-22,3%", "valor": 17.10, "fecha": "Mes: -10,9% | Año: -22,3%"}
@@ -1307,7 +1307,7 @@ def obtener_datos_indicadores() -> List[Dict[str, Any]]:
                                 if cat == "indices":
                                     item_dict["subcategoria"] = "argentina"
                                 items.append(item_dict)
-                                if cod in CACHE_TASAS_PERSISTENTE and cod not in ("TASA_PLAZO_FIJO", "RESERVAS_USD"):
+                                if cod in CACHE_TASAS_PERSISTENTE and cod not in ("TASA_PLAZO_FIJO", "RESERVAS_USD", "TASA_TAMAR", "TASA_BADLAR", "TASA_TM20", "TASA_PASES"):
                                     CACHE_TASAS_PERSISTENTE[cod] = dict(item_dict)
                                 cargadas.add(cod)
     except Exception:
@@ -1726,33 +1726,83 @@ def obtener_reservas_bcra_1h() -> Dict[str, Any]:
     finally:
         _BCRA_RESERVAS_1H_LOCK.release()
 
-def obtener_datos_tasas_sjb() -> List[Dict[str, Any]]:
-    fec_hoy = datetime.utcnow().strftime("%d %b %Y")
+_BCRA_TASAS_CACHE: Dict[str, Any] = {"ts": 0.0}
+_BCRA_TASAS_LOCK = threading.Lock()
+
+def obtener_tasas_oficiales_bcra() -> None:
+    ahora = time.time()
+    if (ahora - _BCRA_TASAS_CACHE["ts"]) < 1800:
+        return
+    if not _BCRA_TASAS_LOCK.acquire(blocking=False):
+        return
     try:
-        r = GLOBAL_HTTP_SESSION.get("https://sjbdashboards.up.railway.app/api/tasas/tablas", headers={"User-Agent": "Mozilla/5.0"}, timeout=4.5)
-        if r.status_code == 200:
-            d = r.json()
-            for row in (d.get("principales") or []) + (d.get("otras") or []):
-                nom_t = str(row.get("Tasa") or row.get("tasa") or "").lower()
-                tna_val = str(row.get("TNA") or row.get("tna") or "").strip()
-                tea_val = str(row.get("TEA") or row.get("tea") or "").strip()
-                v_n = normalizar_valor(tna_val)
-                if v_n is None:
-                    continue
-                fmt_tna = f"{tna_val} TNA" if "TNA" not in tna_val.upper() else tna_val
-                suf_tea = f" (TEA {tea_val})" if tea_val else ""
-                if "tamar" in nom_t:
-                    CACHE_TASAS_PERSISTENTE["TASA_TAMAR"] = {"variable": "TASA_TAMAR", "descripcion": f"Tasa Referencia TAMAR{suf_tea}", "categoria": "tasas_y_monetario", "valor_formateado": fmt_tna, "variacion": "0,0%", "valor": v_n, "fecha": fec_hoy}
-                elif "badlar" in nom_t:
-                    CACHE_TASAS_PERSISTENTE["TASA_BADLAR"] = {"variable": "TASA_BADLAR", "descripcion": f"Tasa BADLAR{suf_tea}", "categoria": "tasas_y_monetario", "valor_formateado": fmt_tna, "variacion": "0,0%", "valor": v_n, "fecha": fec_hoy}
-                elif "tm20" in nom_t:
-                    CACHE_TASAS_PERSISTENTE["TASA_TM20"] = {"variable": "TASA_TM20", "descripcion": f"Tasa TM20{suf_tea}", "categoria": "tasas_y_monetario", "valor_formateado": fmt_tna, "variacion": "0,0%", "valor": v_n, "fecha": fec_hoy}
-                elif "call" in nom_t:
-                    CACHE_TASAS_PERSISTENTE["TASA_CALL"] = {"variable": "TASA_CALL", "descripcion": "Tasa Call Interbancaria en Pesos", "categoria": "tasas_y_monetario", "valor_formateado": fmt_tna, "variacion": "0,0%", "valor": v_n, "fecha": fec_hoy}
-                elif "pase" in nom_t:
-                    CACHE_TASAS_PERSISTENTE["TASA_PASES"] = {"variable": "TASA_PASES", "descripcion": "Tasa de Pases Pasivos BCRA", "categoria": "tasas_y_monetario", "valor_formateado": fmt_tna, "variacion": "0,0%", "valor": v_n, "fecha": fec_hoy}
+        if (time.time() - _BCRA_TASAS_CACHE["ts"]) < 1800:
+            return
+        headers_bcra = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
+        def _fetch_serie(vid: int) -> List[Dict[str, Any]]:
+            try:
+                r = GLOBAL_HTTP_SESSION.get(
+                    f"https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/{vid}?limit=2",
+                    headers=headers_bcra, timeout=4.5, verify=False
+                )
+                if r.status_code == 200:
+                    res = r.json().get("results") or []
+                    if res and isinstance(res[0], dict):
+                        return res[0].get("detalle") or []
+            except Exception:
+                pass
+            return []
+
+        series_ids = [44, 45, 7, 35, 8, 143, 150]
+        with ThreadPoolExecutor(max_workers=7) as ex:
+            futs = {vid: ex.submit(_fetch_serie, vid) for vid in series_ids}
+            datos = {vid: futs[vid].result() for vid in series_ids}
+
+        def _fmt_ar(v: float) -> str:
+            return f"{v:.2f}".replace(".", ",")
+
+        def _aplicar_tasa(cod: str, titulo: str, vid_tna: int, vid_tea: Optional[int]) -> None:
+            det_tna = datos.get(vid_tna) or []
+            if not det_tna:
+                return
+            v_act = float(det_tna[0].get("valor"))
+            fec_raw = str(det_tna[0].get("fecha") or "")
+            try:
+                fec_lbl = "BCRA • " + datetime.strptime(fec_raw, "%Y-%m-%d").strftime("%d/%m/%Y")
+            except Exception:
+                fec_lbl = "BCRA Oficial"
+            var_str = "0,00 pp"
+            if len(det_tna) >= 2 and det_tna[1].get("valor") is not None:
+                diff = v_act - float(det_tna[1].get("valor"))
+                sign = "+" if diff > 0 else ""
+                var_str = f"{sign}{diff:.2f} pp".replace(".", ",")
+            suf_tea = ""
+            if vid_tea is not None:
+                det_tea = datos.get(vid_tea) or []
+                if det_tea and det_tea[0].get("valor") is not None:
+                    suf_tea = f" (TEA {_fmt_ar(float(det_tea[0]['valor']))}%)"
+            CACHE_TASAS_PERSISTENTE[cod] = {
+                "variable": cod,
+                "descripcion": f"{titulo}{suf_tea}",
+                "categoria": "tasas_y_monetario",
+                "valor_formateado": f"{_fmt_ar(v_act)}% TNA",
+                "variacion": var_str,
+                "valor": round(v_act, 4),
+                "fecha": fec_lbl,
+            }
+
+        _aplicar_tasa("TASA_TAMAR", "Tasa Referencia TAMAR", 44, 45)
+        _aplicar_tasa("TASA_BADLAR", "Tasa BADLAR", 7, 35)
+        _aplicar_tasa("TASA_TM20", "Tasa TM20", 8, 143)
+        _aplicar_tasa("TASA_PASES", "Tasa de Pases 1d (3ros)", 150, None)
+        _BCRA_TASAS_CACHE["ts"] = time.time()
     except Exception:
         pass
+    finally:
+        _BCRA_TASAS_LOCK.release()
+
+def obtener_datos_tasas_sjb() -> List[Dict[str, Any]]:
+    obtener_tasas_oficiales_bcra()
     obtener_reservas_bcra_1h()
     obtener_promedio_plazo_fijo_bcra()
     obtener_rendimiento_billeteras()
@@ -3796,7 +3846,7 @@ def worker_refresco_continuo():
                 idx_t = next((i for i, x in enumerate(nuevo_agrupado["tasas_y_monetario"]) if x.get("variable") == k_t), None)
                 if idx_t is None:
                     nuevo_agrupado["tasas_y_monetario"].append(item_t)
-                elif k_t in ("RESERVAS_USD", "TASA_PLAZO_FIJO"):
+                elif k_t in ("RESERVAS_USD", "TASA_PLAZO_FIJO", "TASA_TAMAR", "TASA_BADLAR", "TASA_TM20", "TASA_PASES"):
                     nuevo_agrupado["tasas_y_monetario"][idx_t] = item_t
 
             if res_futuro:
