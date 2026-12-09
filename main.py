@@ -2763,38 +2763,82 @@ def fetch_una_curva_sjb(clave: str, url: str) -> tuple:
 
     return clave, None
 
+_IPC_MENSUAL_CACHE = {"ts": 0.0, "datos": []}
+
+def _obtener_ipc_real_ultimos_meses() -> list:
+    now_ts = time.time()
+    if _IPC_MENSUAL_CACHE["datos"] and (now_ts - _IPC_MENSUAL_CACHE["ts"]) < 21600.0:
+        return _IPC_MENSUAL_CACHE["datos"]
+    meses_en = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    try:
+        r = GLOBAL_HTTP_SESSION.get(
+            "https://api.argentinadatos.com/v1/finanzas/indices/inflacion",
+            headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"},
+            timeout=5.0
+        )
+        if r.status_code == 200:
+            arr = r.json()
+            if isinstance(arr, list) and len(arr) >= 5:
+                out = []
+                for it in arr[-5:]:
+                    f_str = str(it.get("fecha") or "")
+                    val = it.get("valor")
+                    if len(f_str) >= 7 and val is not None:
+                        yr, mo = int(f_str[:4]), int(f_str[5:7])
+                        out.append((yr, mo, f"{meses_en[mo - 1]} {yr}", round(float(val), 2)))
+                if len(out) >= 3:
+                    _IPC_MENSUAL_CACHE["ts"] = now_ts
+                    _IPC_MENSUAL_CACHE["datos"] = out
+                    return out
+    except Exception:
+        pass
+    return [
+        (2026, 6, "Jun 2026", 1.90),
+        (2026, 7, "Jul 2026", 2.10),
+        (2026, 8, "Aug 2026", 1.70),
+        (2026, 9, "Sep 2026", 1.90),
+        (2026, 10, "Oct 2026", 2.20),
+    ]
+
 def fetch_inflacion_implicita_sjb():
-    ts_ms = int(time.time() * 1000)
+    now_ts = time.time()
+    ts_ms = int(now_ts * 1000)
     hdrs = {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
         "Accept": "application/json, text/plain, */*",
         "Referer": "https://sjbdashboards.up.railway.app/"
     }
-    for u in [
-        f"https://sjbdashboards.up.railway.app/api/bonos/inflacion-implicita?_t={ts_ms}",
-        f"https://sjbdashboards.up.railway.app/api/inflacion-implicita?_t={ts_ms}",
-        f"https://sjbdashboards.up.railway.app/api/intradiario/inflacion-implicita?_t={ts_ms}",
-        f"https://sjbdashboards.up.railway.app/api/intradiario/breakeven?_t={ts_ms}",
-        f"https://sjbdashboards.up.railway.app/api/bonos/breakeven?_t={ts_ms}"
-    ]:
-        try:
-            r = GLOBAL_HTTP_SESSION.get(u, headers=hdrs, timeout=4.5)
-            if r.status_code == 200 and r.text.strip():
-                data_j = r.json()
-                if isinstance(data_j, list) and len(data_j) >= 5:
-                    return {"series": data_j, "fuente": "SJB_LIVE"}
-                if isinstance(data_j, dict) and any(
-                    isinstance(data_j.get(k), list) and len(data_j.get(k)) >= 5
-                    for k in ("series", "chart", "data", "tabla", "filas", "puntos", "meses", "labels")
-                ):
-                    data_j["fuente"] = "SJB_LIVE"
-                    return data_j
-        except Exception:
-            pass
 
-    # Respaldo dinámico sincronizado con las curvas vivas LECAP/BONCAP y CER de SJB
-    lecaps = (CACHE_CURVAS_SJB.get("lecaps") or {}).get("tabla") or []
-    cer = (CACHE_CURVAS_SJB.get("cer") or {}).get("tabla") or []
+    # SJB es siempre la fuente madre; si falló con 401/403 reintenta cada 3 min
+    probar_sjb = (now_ts - _SJB_CURVAS_HEALTH["last_fail"]) >= _SJB_CURVAS_HEALTH["cooldown_seg"]
+    if probar_sjb:
+        for u in [
+            f"https://sjbdashboards.up.railway.app/api/bonos/inflacion-implicita?_t={ts_ms}",
+            f"https://sjbdashboards.up.railway.app/api/intradiario/inflacion-implicita?_t={ts_ms}",
+        ]:
+            try:
+                r = GLOBAL_HTTP_SESSION.get(u, headers=hdrs, timeout=4.5)
+                if r.status_code == 200 and r.text.strip():
+                    data_j = r.json()
+                    if isinstance(data_j, list) and len(data_j) >= 5:
+                        _SJB_CURVAS_HEALTH["last_fail"] = 0.0
+                        return {"series": data_j, "fuente": "SJB_LIVE"}
+                    if isinstance(data_j, dict) and any(
+                        isinstance(data_j.get(k), list) and len(data_j.get(k)) >= 5
+                        for k in ("series", "chart", "data", "tabla", "filas", "puntos", "meses", "labels")
+                    ):
+                        _SJB_CURVAS_HEALTH["last_fail"] = 0.0
+                        data_j["fuente"] = "SJB_LIVE"
+                        return data_j
+                elif r.status_code in (401, 403):
+                    _SJB_CURVAS_HEALTH["last_fail"] = now_ts
+                    break
+            except Exception:
+                pass
+
+    # Respaldo dinámico sincronizado con las curvas vivas LECAP/BONCAP y CER + IPC INDEC oficial
+    lecaps = (CACHE_CURVAS_SJB.get("lecaps") or {}).get("tabla") or ((_fetch_curva_rava_respaldo("lecaps") or {}).get("tabla") or [])
+    cer = (CACHE_CURVAS_SJB.get("cer") or {}).get("tabla") or ((_fetch_curva_rava_respaldo("cer") or {}).get("tabla") or [])
     if lecaps and cer:
         from datetime import timezone, timedelta
         hoy_ar = datetime.now(timezone(timedelta(hours=-3))).date()
@@ -2840,23 +2884,22 @@ def fetch_inflacion_implicita_sjb():
 
         pts_nom = _extraer_pts_tem(lecaps)
         pts_cer = _extraer_pts_tem(cer)
+        ipc_hist = _obtener_ipc_real_ultimos_meses()
 
         serie = [
-            {"mes": "Jun 2026", "tipo": "real", "ipc_real": 1.89, "inf_implicita": None, "tem_nominal": None, "tem_cer": None},
-            {"mes": "Jul 2026", "tipo": "real", "ipc_real": 2.11, "inf_implicita": None, "tem_nominal": None, "tem_cer": None},
-            {"mes": "Aug 2026", "tipo": "real", "ipc_real": 1.66, "inf_implicita": None, "tem_nominal": None, "tem_cer": None},
-            {"mes": "Sep 2026", "tipo": "real", "ipc_real": 1.93, "inf_implicita": None, "tem_nominal": None, "tem_cer": None},
-            {"mes": "Oct 2026", "tipo": "real", "ipc_real": 2.10, "inf_implicita": None, "tem_nominal": None, "tem_cer": None}
+            {"mes": lbl, "tipo": "real", "ipc_real": val, "inf_implicita": None, "tem_nominal": None, "tem_cer": None}
+            for (_yr, _mo, lbl, val) in ipc_hist
         ]
 
-        for offset_m in range(0, 9):
-            yr = hoy_ar.year + ((hoy_ar.month - 1 + offset_m) // 12)
-            mo = ((hoy_ar.month - 1 + offset_m) % 12) + 1
+        last_yr, last_mo = ipc_hist[-1][0], ipc_hist[-1][1]
+        for step in range(1, 10):
+            yr = last_yr + ((last_mo - 1 + step) // 12)
+            mo = ((last_mo - 1 + step) % 12) + 1
             if mo == 12:
                 fin_mes = datetime(yr, 12, 31).date()
             else:
                 fin_mes = (datetime(yr, mo + 1, 1) - timedelta(days=1)).date()
-            dias_m = max(5, (fin_mes - hoy_ar).days)
+            dias_m = max(15, (fin_mes - hoy_ar).days)
             lbl_m = f"{meses_en[mo - 1]} {yr}"
             t_nom = _interpolar_lineal(pts_nom, dias_m)
             t_cer = _interpolar_lineal(pts_cer, dias_m)
@@ -2867,7 +2910,7 @@ def fetch_inflacion_implicita_sjb():
                     "inf_implicita": be, "tem_nominal": t_nom, "tem_cer": t_cer
                 })
         if len(serie) >= 8:
-            return {"series": serie, "fuente": "CURVAS_SJB_CALC"}
+            return {"series": serie, "fuente": "CURVAS_VIVAS_CALC"}
     return None
 
 BANDAS_BCRA_TABLA_BASE = {
