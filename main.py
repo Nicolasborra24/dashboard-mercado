@@ -2349,12 +2349,16 @@ CURVAS_FALLBACK_META = {
         ("TZVD7", "2027-12-15", 1052.0), ("TZV28", "2028-06-30", 1024.0)
     ],
     "soberanos": [
-        ("AL29", "2029-07-09", 76450.0, "Local"), ("GD29", "2029-07-09", 78900.0, "NY"),
-        ("AL30", "2030-07-09", 72150.0, "Local"), ("GD30", "2030-07-09", 74800.0, "NY"),
-        ("AL35", "2035-07-09", 65400.0, "Local"), ("GD35", "2035-07-09", 67900.0, "NY"),
-        ("AE38", "2038-01-09", 68200.0, "Local"), ("GD38", "2038-01-09", 71300.0, "NY"),
-        ("AL41", "2041-07-09", 61200.0, "Local"), ("GD41", "2041-07-09", 63800.0, "NY"),
-        ("GD46", "2046-07-09", 64900.0, "NY")
+        ("AO27", "2027-10-29", 171230.0, "Local"),
+        ("AO28", "2028-10-31", 137110.0, "Local"),
+        ("AL29", "2029-07-09", 86630.0, "Local"), ("GD29", "2029-07-09", 88180.0, "NY"),
+        ("AO29", "2029-10-31", 125270.0, "Local"),
+        ("AN29", "2029-11-30", 124260.0, "Local"),
+        ("AL30", "2030-07-09", 85120.0, "Local"), ("GD30", "2030-07-09", 88250.0, "NY"),
+        ("AL35", "2035-07-09", 107170.0, "Local"), ("GD35", "2035-07-09", 114340.0, "NY"),
+        ("AE38", "2038-01-09", 112200.0, "Local"), ("GD38", "2038-01-09", 122420.0, "NY"),
+        ("AL41", "2041-07-09", 100310.0, "Local"), ("GD41", "2041-07-09", 108100.0, "NY"),
+        ("GD46", "2046-07-09", 101670.0, "NY")
     ],
     "bopreales": [
         ("BPY26", "2026-11-30", 103400.0), ("BPOA7", "2027-10-31", 96500.0),
@@ -2362,34 +2366,157 @@ CURVAS_FALLBACK_META = {
     ]
 }
 
+_SJB_CURVAS_HEALTH = {"last_fail": 0.0, "cooldown_seg": 180.0}
+
+def _calcular_metricas_soberano_usd(tk_base: str, px_usd: float, hoy) -> tuple:
+    from datetime import date as _date
+    if not px_usd or px_usd <= 0:
+        return 12.0, 70.0, 2.0
+
+    def _bullet_mensual(vto: _date, cupon: float):
+        cfs = []
+        y, m = hoy.year, hoy.month
+        while True:
+            d = 28 if m == 2 else (30 if m in (4, 6, 9, 11) else min(vto.day, 31))
+            dt = _date(y, m, d)
+            if dt > hoy:
+                if dt >= vto:
+                    cfs.append((vto, cupon / 12.0 + 100.0))
+                    break
+                cfs.append((dt, cupon / 12.0))
+            m += 1
+            if m > 12:
+                m = 1
+                y += 1
+        return cfs, 100.0
+
+    def _bullet_semestral(vto: _date, cupon: float, meses: tuple):
+        cfs = []
+        y = hoy.year
+        while y <= vto.year:
+            for m in sorted(meses):
+                d = 28 if m == 2 else (30 if m in (4, 6, 9, 11) else min(vto.day, 31))
+                dt = _date(y, m, d)
+                if hoy < dt <= vto:
+                    cfs.append((dt, cupon / 2.0 + (100.0 if dt == vto else 0.0)))
+            y += 1
+        return cfs, 100.0
+
+    def _stepup(vto: _date, amort_map: dict, cupon_fn):
+        fechas = [_date(y, m, 9) for y in range(2024, vto.year + 1) for m in (1, 7) if _date(y, m, 9) <= vto]
+        rem = 100.0
+        cfs = []
+        vr_hoy = None
+        for dt in fechas:
+            am = amort_map.get(dt, 0.0)
+            if dt > hoy:
+                if vr_hoy is None:
+                    vr_hoy = rem
+                cfs.append((dt, rem * (cupon_fn(dt) / 100.0) / 2.0 + am))
+            rem = max(0.0, rem - am)
+        return cfs, (vr_hoy if vr_hoy is not None else 100.0)
+
+    if tk_base == "AO27":
+        cfs, vr = _bullet_mensual(_date(2027, 10, 29), 6.0)
+    elif tk_base == "AO28":
+        cfs, vr = _bullet_mensual(_date(2028, 10, 31), 6.0)
+    elif tk_base == "AO29":
+        cfs, vr = _bullet_mensual(_date(2029, 10, 31), 6.0)
+    elif tk_base == "AN29":
+        cfs, vr = _bullet_semestral(_date(2029, 11, 30), 6.5, (5, 11))
+    elif tk_base in ("AL29", "GD29"):
+        am = {_date(y, m, 9): 10.0 for y in range(2025, 2030) for m in (1, 7)}
+        cfs, vr = _stepup(_date(2029, 7, 9), am, lambda d: 1.0)
+    elif tk_base in ("AL30", "GD30"):
+        am = {_date(2024, 7, 9): 4.0}
+        for y in range(2025, 2031):
+            for m in (1, 7):
+                am[_date(y, m, 9)] = 8.0
+        cfs, vr = _stepup(_date(2030, 7, 9), am, lambda d: 0.75 if d < _date(2028, 1, 9) else 1.75)
+    elif tk_base in ("AL35", "GD35"):
+        am = {_date(y, m, 9): 10.0 for y in range(2031, 2036) for m in (1, 7)}
+        cfs, vr = _stepup(_date(2035, 7, 9), am, lambda d: 4.125 if d < _date(2028, 1, 9) else (4.75 if d < _date(2029, 1, 9) else 5.0))
+    elif tk_base in ("AE38", "GD38"):
+        am = {_date(y, m, 9): 100.0 / 22.0 for y in range(2027, 2039) for m in (1, 7) if _date(2027, 7, 9) <= _date(y, m, 9) <= _date(2038, 1, 9)}
+        cfs, vr = _stepup(_date(2038, 1, 9), am, lambda d: 5.0)
+    elif tk_base in ("AL41", "GD41"):
+        am = {_date(y, m, 9): 100.0 / 28.0 for y in range(2028, 2042) for m in (1, 7)}
+        cfs, vr = _stepup(_date(2041, 7, 9), am, lambda d: 3.5 if d < _date(2030, 1, 9) else 4.875)
+    elif tk_base == "GD46":
+        am = {_date(y, m, 9): 100.0 / 44.0 for y in range(2025, 2047) for m in (1, 7)}
+        cfs, vr = _stepup(_date(2046, 7, 9), am, lambda d: 4.125 if d < _date(2028, 1, 9) else (4.75 if d < _date(2029, 1, 9) else 5.0))
+    else:
+        return 12.0, 70.0, 2.0
+
+    if not cfs:
+        return 12.0, 70.0, 2.0
+
+    lo, hi = -0.50, 2.50
+    for _ in range(55):
+        mid = (lo + hi) / 2.0
+        npv = sum(cf / ((1.0 + mid) ** ((dt - hoy).days / 365.0)) for dt, cf in cfs)
+        if npv > px_usd:
+            lo = mid
+        else:
+            hi = mid
+    tir = (lo + hi) / 2.0
+    pv_sum = 0.0
+    t_pv_sum = 0.0
+    for dt, cf in cfs:
+        t = (dt - hoy).days / 365.0
+        pv = cf / ((1.0 + tir) ** t)
+        pv_sum += pv
+        t_pv_sum += t * pv
+    mod_d = (t_pv_sum / pv_sum) / (1.0 + tir) if pv_sum > 0 else 1.0
+    paridad = (px_usd / vr) * 100.0 if vr > 0 else px_usd
+    return round(tir * 100.0, 2), round(paridad, 2), round(mod_d, 2)
+
 def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
     ts_ms = int(time.time() * 1000)
     hdrs = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
     rava_map: Dict[str, Dict[str, Any]] = {}
 
-    for u in [f"https://www.rava.com/cotizaciones/bonos?_t={ts_ms}", f"https://www.rava.com/cotizaciones/letras?_t={ts_ms}"]:
+    if clave in ("soberanos", "soberanos_mep", "soberanos_ars", "soberanos_ccl", "bopreales", "bopreales_mep", "bopreales_ars"):
         try:
-            r = GLOBAL_HTTP_SESSION.get(u, headers=hdrs, timeout=4.2)
-            if r.status_code != 200:
-                continue
-            html_u = r.text.replace("&quot;", '"')
-            for m_obj in re.finditer(r'\{[^{}]*"(?:simbolo|especie)"\s*:\s*"([A-Z0-9]{3,7})"[^{}]*\}', html_u):
-                b = m_obj.group(0)
-                sim = m_obj.group(1).upper().strip()
-                m_u = re.search(r'"(?:ultimo|px_last|close|valor)"\s*:\s*"?([+\-]?[\d\.,]+)"?', b)
-                m_d = re.search(r'"(?:variacion|var_dia|dia|change|porc)"\s*:\s*"?([+\-−]?[\d\.,]+)"?', b)
-                m_t = re.search(r'"(?:tir|tea|rendimiento)"\s*:\s*"?([+\-−]?[\d\.,]+)"?', b)
-                m_p = re.search(r'"(?:paridad|parity)"\s*:\s*"?([+\-−]?[\d\.,]+)"?', b)
-                px = normalizar_valor(m_u.group(1)) if m_u else None
-                if px and px > 5:
-                    rava_map[sim] = {
-                        "precio": px,
-                        "var": normalizar_valor(m_d.group(1)) if m_d else 0.0,
-                        "tir": normalizar_valor(m_t.group(1)) if m_t else None,
-                        "paridad": normalizar_valor(m_p.group(1)) if m_p else None
-                    }
+            r912 = GLOBAL_HTTP_SESSION.get(f"https://data912.com/live/arg_bonds?_t={ts_ms}", headers=hdrs, timeout=4.5)
+            if r912.status_code == 200:
+                for it in r912.json():
+                    sim = str(it.get("symbol", "")).upper().strip()
+                    px = it.get("c") or it.get("px_bid") or it.get("px_ask")
+                    if sim and px and float(px) > 5:
+                        rava_map[sim] = {
+                            "precio": float(px),
+                            "var": float(it.get("pct_change") or 0.0),
+                            "tir": None,
+                            "paridad": None
+                        }
         except Exception:
             pass
+
+    if not rava_map or clave in ("lecaps", "tamar", "dollar_linked"):
+        for u in [f"https://www.rava.com/cotizaciones/bonos?_t={ts_ms}", f"https://www.rava.com/cotizaciones/letras?_t={ts_ms}"]:
+            try:
+                r = GLOBAL_HTTP_SESSION.get(u, headers=hdrs, timeout=4.2)
+                if r.status_code != 200:
+                    continue
+                html_u = r.text.replace("&quot;", '"')
+                for m_obj in re.finditer(r'\{[^{}]*"(?:simbolo|especie)"\s*:\s*"([A-Z0-9]{3,7})"[^{}]*\}', html_u):
+                    b = m_obj.group(0)
+                    sim = m_obj.group(1).upper().strip()
+                    m_u = re.search(r'"(?:ultimo|px_last|close|valor)"\s*:\s*"?([+\-]?[\d\.,]+)"?', b)
+                    m_d = re.search(r'"(?:variacion|var_dia|dia|change|porc)"\s*:\s*"?([+\-−]?[\d\.,]+)"?', b)
+                    m_t = re.search(r'"(?:tir|tea|rendimiento)"\s*:\s*"?([+\-−]?[\d\.,]+)"?', b)
+                    m_p = re.search(r'"(?:paridad|parity)"\s*:\s*"?([+\-−]?[\d\.,]+)"?', b)
+                    px = normalizar_valor(m_u.group(1)) if m_u else None
+                    if px and px > 5 and sim not in rava_map:
+                        rava_map[sim] = {
+                            "precio": px,
+                            "var": normalizar_valor(m_d.group(1)) if m_d else 0.0,
+                            "tir": normalizar_valor(m_t.group(1)) if m_t else None,
+                            "paridad": normalizar_valor(m_p.group(1)) if m_p else None
+                        }
+            except Exception:
+                pass
 
     if not rava_map:
         return None
@@ -2412,14 +2539,17 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
             px = info["precio"]
             if suf and px > 500:
                 px = round(px / mep_ref, 2)
+            info_usd = rava_map.get(tk_base + "D")
+            px_usd_ref = info_usd["precio"] if (info_usd and info_usd["precio"] <= 500) else (px if suf else round(px / mep_ref, 2))
             dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - hoy).days)
             vd = info["var"] or 0.0
-            tir = info["tir"] if info["tir"] is not None else 12.10
-            par = info["paridad"] if info["paridad"] is not None else 70.0
+            tir_calc, par_calc, md_calc = _calcular_metricas_soberano_usd(tk_base, px_usd_ref, hoy)
+            tir = info["tir"] if info["tir"] is not None else tir_calc
+            par = info["paridad"] if info["paridad"] is not None else par_calc
             filas.append({
                 "Ticker": tk, "Ley": ley, "Vencimiento": vto, "Dias": dias,
                 "Precio": round(px, 2), "Variacion": f"+{vd:.2f}%" if vd > 0 else f"{vd:.2f}%",
-                "TIR": f"{tir:.2f}%", "Paridad": f"{par:.2f}%", "MD": round(dias / 365.0 * 0.65, 2)
+                "TIR": f"{tir:.2f}%", "Paridad": f"{par:.2f}%", "MD": md_calc
             })
 
     elif clave in ("bopreales", "bopreales_mep", "bopreales_ars"):
@@ -2464,7 +2594,8 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
     return {"tabla": filas} if len(filas) >= 2 else None
 
 def fetch_una_curva_sjb(clave: str, url: str) -> tuple:
-    ts_ms = int(time.time() * 1000)
+    now_ts = time.time()
+    ts_ms = int(now_ts * 1000)
     sep = "&" if "?" in url else "?"
     urls_try = [f"{url}{sep}_t={ts_ms}"]
 
@@ -2476,6 +2607,7 @@ def fetch_una_curva_sjb(clave: str, url: str) -> tuple:
         "soberanos": ["SOBERANOS&moneda=MEP", "Soberanos&moneda=MEP"],
         "soberanos_mep": ["SOBERANOS&moneda=MEP", "Soberanos&moneda=MEP"],
         "soberanos_ars": ["SOBERANOS&moneda=ARS", "Soberanos&moneda=ARS"],
+        "soberanos_ccl": ["SOBERANOS&moneda=CCL", "Soberanos&moneda=CCL"],
         "bopreales": ["BOPREALES&moneda=MEP", "BOPREAL&moneda=MEP", "Bopreales&moneda=MEP"],
         "bopreales_mep": ["BOPREALES&moneda=MEP", "BOPREAL&moneda=MEP", "Bopreales&moneda=MEP"],
         "bopreales_ars": ["BOPREALES&moneda=ARS", "BOPREAL&moneda=ARS", "Bopreales&moneda=ARS"]
@@ -2486,15 +2618,25 @@ def fetch_una_curva_sjb(clave: str, url: str) -> tuple:
             mon_part = "" if "moneda=" in cat_v else "&moneda=ARS"
             urls_try.append(f"https://sjbdashboards.up.railway.app/api/intradiario/tabla?categoria={cat_v}{mon_part}&_t={ts_ms}")
 
-    for u_item in urls_try:
-        try:
-            r = GLOBAL_HTTP_SESSION.get(u_item, headers={"User-Agent": "Mozilla/5.0"}, timeout=5.0)
-            if r.status_code == 200:
-                norm = normalizar_respuesta_curva(r.json())
-                if norm and norm.get("tabla"):
-                    return clave, norm
-        except Exception:
-            pass
+    # SJB es siempre la fuente madre: si falló hace poco, reintenta automáticamente cada 3 min
+    probar_sjb = (now_ts - _SJB_CURVAS_HEALTH["last_fail"]) >= _SJB_CURVAS_HEALTH["cooldown_seg"]
+    if probar_sjb:
+        sjb_rechazo_auth = False
+        for u_item in urls_try:
+            try:
+                r = GLOBAL_HTTP_SESSION.get(u_item, headers={"User-Agent": "Mozilla/5.0"}, timeout=5.0)
+                if r.status_code == 200:
+                    norm = normalizar_respuesta_curva(r.json())
+                    if norm and norm.get("tabla"):
+                        _SJB_CURVAS_HEALTH["last_fail"] = 0.0
+                        return clave, norm
+                elif r.status_code in (401, 403):
+                    sjb_rechazo_auth = True
+                    break
+            except Exception:
+                pass
+        if sjb_rechazo_auth or _SJB_CURVAS_HEALTH["last_fail"] == 0.0:
+            _SJB_CURVAS_HEALTH["last_fail"] = now_ts
 
     if clave == "cer":
         fb_cer = fetch_bonos_cer_rava_fallback()
