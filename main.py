@@ -2342,6 +2342,7 @@ CURVAS_FALLBACK_META = {
         ("T31Y7", "2027-05-31", 152.07),
         ("T30J7", "2027-06-30", 156.74),
         ("S16L7", "2027-07-16", 120.90),
+        ("TY30P", "2030-05-30", 0.0),
     ],
     "cer": [
         # (ticker, vencimiento, px_ref_100vn, tir_ref, par_ref, md_ref)
@@ -2718,21 +2719,38 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
         # Liquidación estándar BYMA T+1 hábil
         dias_settle = 3 if hoy_ar.weekday() == 4 else (2 if hoy_ar.weekday() == 5 else 1)
         fecha_liq = hoy_ar + timedelta(days=dias_settle)
+        from datetime import date as _date
         for tk, vto, pago_final in CURVAS_FALLBACK_META["lecaps"]:
             info = rava_map.get(tk)
             if not info:
                 continue
-            px = _normalizar_escala_100vn(info["precio"], pago_final * 0.85)
             dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - fecha_liq).days)
             vd = info["var"] or 0.0
-            tirea = info["tir"] if info["tir"] is not None else round(((pago_final / px) ** (365.0 / dias) - 1.0) * 100.0, 2)
-            tem = round(((1.0 + tirea / 100.0) ** (30.4375 / 365.0) - 1.0) * 100.0, 2)
-            tna = round(((pago_final / px - 1.0) * (365.0 / dias)) * 100.0, 2)
+            if tk == "TY30P":
+                px = _normalizar_escala_100vn(info["precio"], 100.55)
+                fechas_ty30 = [
+                    _date(2027, 5, 31), _date(2027, 11, 30),
+                    _date(2028, 5, 30), _date(2028, 11, 30),
+                    _date(2029, 5, 30), _date(2029, 11, 30),
+                    _date(2030, 5, 30)
+                ]
+                cfs_ty30 = [(dt, 114.75 if dt == _date(2030, 5, 30) else 14.75) for dt in fechas_ty30 if dt > fecha_liq]
+                tir_c, _par_c, md_c = _resolver_tir_md(cfs_ty30, px, fecha_liq, 100.0)
+                tirea = info["tir"] if info["tir"] is not None else tir_c
+                tem = round(((1.0 + tirea / 100.0) ** (30.4375 / 365.0) - 1.0) * 100.0, 2)
+                tna = round(((1.0 + tirea / 100.0) ** 0.5 - 1.0) * 200.0, 2)
+                md_out = md_c
+            else:
+                px = _normalizar_escala_100vn(info["precio"], pago_final * 0.85)
+                tirea = info["tir"] if info["tir"] is not None else round(((pago_final / px) ** (365.0 / dias) - 1.0) * 100.0, 2)
+                tem = round(((1.0 + tirea / 100.0) ** (30.4375 / 365.0) - 1.0) * 100.0, 2)
+                tna = round(((pago_final / px - 1.0) * (365.0 / dias)) * 100.0, 2)
+                md_out = round(dias / 365.0, 2)
             filas.append({
                 "Ticker": tk, "Vencimiento": vto, "Dias": dias,
                 "Precio": round(px, 2), "Variacion": f"+{vd:.2f}%" if vd > 0 else f"{vd:.2f}%",
                 "TIR": f"{tirea:.2f}%", "TEM": f"{tem:.2f}%", "TNA": f"{tna:.2f}%",
-                "MD": round(dias / 365.0, 2)
+                "MD": md_out
             })
 
     elif clave == "cer":
