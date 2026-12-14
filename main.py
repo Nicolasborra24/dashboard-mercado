@@ -2329,7 +2329,7 @@ def fetch_curva_us_treasuries() -> Dict[str, Any]:
 
     return {"tabla": filas}
 
-_SJB_CURVAS_HEALTH = {"last_fail": 0.0, "cooldown_seg": 180.0}
+_SJB_CURVAS_HEALTH = {"last_fail": 0.0, "cooldown_seg": 45.0}
 
 CURVAS_FALLBACK_META = {
     "lecaps": [
@@ -2344,30 +2344,30 @@ CURVAS_FALLBACK_META = {
         ("S16L7", "2027-07-16", 120.44),
     ],
     "cer": [
-        # (ticker, vencimiento, px_ref, tir_ref, par_ref, md_ref)
-        ("TZXD6", "2026-12-15", 322.98, 1.02, 99.92, 0.02),
-        ("X29E7", "2027-01-29", 107.33, -1.20, 100.20, 0.14),
-        ("TZXM7", "2027-03-31", 239.95, 1.05, 99.65, 0.31),
-        ("TZXA7", "2027-04-30", 132.55, 1.35, 99.40, 0.39),
-        ("TZXY7", "2027-05-31", 130.00, 1.20, 99.15, 0.47),
-        ("TZX27", "2027-06-30", 427.20, 1.75, 98.95, 0.56),
-        ("TZXS7", "2027-09-30", 115.10, 4.30, 96.35, 0.79),
-        ("TZXO7", "2027-10-29", 104.30, 5.20, 95.10, 0.87),
-        ("TZXD7", "2027-12-15", 293.65, 7.25, 92.70, 0.96),
-        ("TZXM8", "2028-03-31", 104.70, 8.85, 88.90, 1.22),
-        ("TZX28", "2028-06-30", 366.75, 10.15, 85.45, 1.44),
-        ("TZXS8", "2028-09-29", 98.92, 10.10, 83.40, 1.67),
-        ("TX28", "2028-11-09", 1429.50, 7.65, 94.00, 1.08),
-        ("TZXD8", "2028-12-15", 89.75, 10.35, 81.50, 1.85),
-        ("TZXM9", "2029-03-28", 95.77, 9.95, 80.00, 2.12),
-        ("TX31", "2031-11-30", 1452.00, 11.90, 80.60, 2.18),
-        ("DIP0", "2033-12-31", 49375.00, 11.35, 111.50, 3.16),
-        ("DICP", "2033-12-31", 49170.00, 11.50, 87.30, 2.60),
-        ("PARP", "2038-12-31", 33005.00, 11.95, 55.59, 5.53),
-        ("CUAP", "2045-12-31", 38905.00, 11.22, 65.52, 9.61),
+        # (ticker, vencimiento, px_ref_100vn, tir_ref, par_ref, md_ref)
+        ("TZXD6", "2026-12-15", 323.79, 2.50, 99.98, 0.01),
+        ("X29E7", "2027-01-29", 107.66, 0.38, 99.95, 0.13),
+        ("TZXM7", "2027-03-31", 240.20, 4.20, 98.81, 0.29),
+        ("TZXA7", "2027-04-30", 132.30, 5.01, 98.20, 0.38),
+        ("TZXY7", "2027-05-31", 129.70, 5.89, 97.42, 0.46),
+        ("TZX27", "2027-06-30", 426.85, 5.03, 97.39, 0.54),
+        ("TZXS7", "2027-09-30", 114.90, 7.28, 94.59, 0.79),
+        ("TZXO7", "2027-10-29", 103.90, 7.85, 93.63, 0.87),
+        ("TZXD7", "2027-12-15", 293.50, 10.41, 90.57, 1.00),
+        ("TZXM8", "2028-03-31", 104.55, 12.04, 86.33, 1.30),
+        ("TZX28", "2028-06-30", 365.95, 12.41, 83.49, 1.55),
+        ("TZXS8", "2028-09-29", 98.86, 12.16, 81.39, 1.80),
+        ("TX28", "2028-11-09", 1429.00, 10.67, 91.50, 1.12),
+        ("TZXD8", "2028-12-15", 90.00, 11.02, 81.10, 2.01),
+        ("TZXM9", "2029-03-28", 98.00, 9.67, 80.99, 2.29),
+        ("TX31", "2031-11-30", 1457.00, 13.34, 77.74, 2.41),
+        ("DIP0", "2033-12-31", 49285.00, 12.64, 106.03, 2.79),
+        ("DICP", "2033-12-31", 49185.00, 12.72, 105.82, 2.79),
+        ("PARP", "2038-12-31", 31850.00, 13.11, 52.57, 5.99),
+        ("CUAP", "2045-12-31", 38905.00, 12.15, 65.52, 9.61),
     ],
     "tamar": [
-        # (ticker, vencimiento, px_ref, tir_ref, tna_ref)
+        # (ticker, vencimiento, px_ref_100vn, tir_ref, tna_ref)
         ("TMF27", "2027-02-26", 130.13, 31.20, 27.90),
         ("M30A7", "2027-04-30", 101.85, 31.80, 28.40),
         ("M10Y7", "2027-05-10", 100.90, 31.50, 28.15),
@@ -2377,45 +2377,45 @@ CURVAS_FALLBACK_META = {
         ("TMG28", "2028-08-31", 109.85, 34.20, 30.20),
     ],
     "duales": [
-        # (ticker, tipo, vencimiento, px_ref, tir_ref, par_ref, md_ref)
+        # (ticker, tipo, vencimiento, px_ref_100vn, tir_ref, par_ref, md_ref)
         ("TTD26", "Tasa Fija / TAMAR", "2026-12-15", 180.19, 28.50, 99.60, 0.02),
-        ("TXMJ8", "CER / TAMAR", "2028-06-30", 105.05, 37.90, 88.10, 1.14),
-        ("TXMD8", "CER / TAMAR", "2028-12-15", 97.55, 40.10, 82.60, 1.45),
-        ("TXMJ9", "CER / TAMAR", "2029-06-29", 96.55, 40.80, 81.20, 1.78),
-        ("TXMD9", "CER / TAMAR", "2029-12-14", 90.95, 41.50, 77.40, 2.05),
-        ("TXMJ0", "CER / TAMAR", "2030-06-28", 87.89, 42.10, 74.80, 2.32),
+        ("TXMJ8", "CER / TAMAR", "2028-06-30", 105.05, 36.55, 90.67, 1.55),
+        ("TXMD8", "CER / TAMAR", "2028-12-15", 96.60, 37.96, 85.78, 2.01),
+        ("TXMJ9", "CER / TAMAR", "2029-06-29", 95.99, 38.35, 81.57, 2.54),
+        ("TXMD9", "CER / TAMAR", "2029-12-14", 90.79, 37.45, 80.62, 3.00),
+        ("TXMJ0", "CER / TAMAR", "2030-06-28", 87.28, 37.47, 77.50, 3.54),
     ],
     "dollar_linked": [
-        # (ticker, vencimiento, def_px)
-        ("D15E7", "2027-01-15", 161100.0),
-        ("D29E7", "2027-01-29", 160900.0),
-        ("D12M7", "2027-03-12", 165000.0),
-        ("D31M7", "2027-03-31", 161500.0),
-        ("D10Y7", "2027-05-10", 161000.0),
-        ("TZV27", "2027-06-30", 159580.0),
-        ("TZV28", "2028-06-30", 133700.0),
-        ("TZVD8", "2028-12-15", 123400.0),
+        # (ticker, vencimiento, def_px_100vn)
+        ("D15E7", "2027-01-15", 165000.0),
+        ("D29E7", "2027-01-29", 164800.0),
+        ("D12M7", "2027-03-12", 166500.0),
+        ("D31M7", "2027-03-31", 164200.0),
+        ("D10Y7", "2027-05-10", 163500.0),
+        ("TZV27", "2027-06-30", 161800.0),
+        ("TZV28", "2028-06-30", 136500.0),
+        ("TZVD8", "2028-12-15", 126200.0),
     ],
     "soberanos": [
-        ("AO27", "2027-10-29", 171230.0, "Local"),
-        ("AO28", "2028-10-31", 137110.0, "Local"),
-        ("AL29", "2029-07-09", 86630.0, "Local"), ("GD29", "2029-07-09", 88180.0, "NY"),
-        ("AO29", "2029-10-31", 125270.0, "Local"),
-        ("AN29", "2029-11-30", 124260.0, "Local"),
-        ("AL30", "2030-07-09", 85120.0, "Local"), ("GD30", "2030-07-09", 88250.0, "NY"),
-        ("AL35", "2035-07-09", 107170.0, "Local"), ("GD35", "2035-07-09", 114340.0, "NY"),
-        ("AE38", "2038-01-09", 112200.0, "Local"), ("GD38", "2038-01-09", 122420.0, "NY"),
-        ("AL41", "2041-07-09", 100310.0, "Local"), ("GD41", "2041-07-09", 108100.0, "NY"),
-        ("GD46", "2046-07-09", 101670.0, "NY"),
+        ("AO27", "2027-10-29", 168500.0, "Local"),
+        ("AO28", "2028-10-31", 136500.0, "Local"),
+        ("AL29", "2029-07-09", 85200.0, "Local"), ("GD29", "2029-07-09", 87100.0, "NY"),
+        ("AO29", "2029-10-31", 124500.0, "Local"),
+        ("AN29", "2029-11-30", 123800.0, "Local"),
+        ("AL30", "2030-07-09", 83260.0, "Local"), ("GD30", "2030-07-09", 86400.0, "NY"),
+        ("AL35", "2035-07-09", 105800.0, "Local"), ("GD35", "2035-07-09", 112900.0, "NY"),
+        ("AE38", "2038-01-09", 110800.0, "Local"), ("GD38", "2038-01-09", 120900.0, "NY"),
+        ("AL41", "2041-07-09", 99100.0, "Local"), ("GD41", "2041-07-09", 106800.0, "NY"),
+        ("GD46", "2046-07-09", 100500.0, "NY"),
     ],
     "bopreales": [
         # (tk_ars, tk_mep, tk_ccl, vencimiento, def_ars)
-        ("BPOA7", "BPA7D", "BPA7C", "2027-10-31", 171890.0),
-        ("BPOB7", "BPB7D", "BPB7C", "2027-10-31", 173400.0),
-        ("BPOC7", "BPC7D", "BPC7C", "2027-10-31", 173360.0),
-        ("BPOD7", "BPD7D", "BPD7C", "2027-10-31", 173020.0),
-        ("BPOA8", "BPA8D", "BPA8C", "2028-10-31", 142010.0),
-        ("BPOB8", "BPB8D", "BPB8C", "2028-10-31", 138150.0),
+        ("BPOA7", "BPA7D", "BPA7C", "2027-10-31", 170500.0),
+        ("BPOB7", "BPB7D", "BPB7C", "2027-10-31", 171800.0),
+        ("BPOC7", "BPC7D", "BPC7C", "2027-10-31", 171600.0),
+        ("BPOD7", "BPD7D", "BPD7C", "2027-10-31", 171200.0),
+        ("BPOA8", "BPA8D", "BPA8C", "2028-10-31", 140500.0),
+        ("BPOB8", "BPB8D", "BPB8C", "2028-10-31", 136800.0),
     ]
 }
 
@@ -2542,15 +2542,27 @@ def _calcular_metricas_bopreal_usd(tk_ars: str, px_usd: float, hoy) -> tuple:
 
 _DATA912_CACHE = {"ts": 0.0, "map": {}}
 
+def _normalizar_escala_100vn(px: float, ref_100vn: float) -> float:
+    """Normaliza precios cotizados por 1 VN o por 100 VN a la misma escala de referencia."""
+    if not px or px <= 0 or not ref_100vn or ref_100vn <= 0:
+        return px
+    ratio = ref_100vn / px
+    if 65.0 <= ratio <= 145.0:
+        return round(px * 100.0, 4)
+    if 0.0065 <= ratio <= 0.0145:
+        return round(px / 100.0, 4)
+    return px
+
 def _obtener_mapa_mercado_vivo() -> Dict[str, Dict[str, Any]]:
     now_ts = time.time()
-    if _DATA912_CACHE["map"] and (now_ts - _DATA912_CACHE["ts"]) < 25.0:
+    if _DATA912_CACHE["map"] and (now_ts - _DATA912_CACHE["ts"]) < 20.0:
         return _DATA912_CACHE["map"]
 
     ts_ms = int(now_ts * 1000)
     hdrs = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
     mkt_map: Dict[str, Dict[str, Any]] = {}
 
+    # 1. Precios y variaciones en tiempo real desde Data912
     for ep in ("https://data912.com/live/arg_bonds", "https://data912.com/live/arg_notes"):
         try:
             r912 = GLOBAL_HTTP_SESSION.get(f"{ep}?_t={ts_ms}", headers=hdrs, timeout=4.5)
@@ -2558,7 +2570,7 @@ def _obtener_mapa_mercado_vivo() -> Dict[str, Dict[str, Any]]:
                 for it in r912.json():
                     sim = str(it.get("symbol", "")).upper().strip()
                     px = it.get("c") or it.get("px_bid") or it.get("px_ask")
-                    if sim and px and float(px) > 1:
+                    if sim and px and float(px) > 0.1:
                         mkt_map[sim] = {
                             "precio": float(px),
                             "var": float(it.get("pct_change") or 0.0),
@@ -2568,30 +2580,37 @@ def _obtener_mapa_mercado_vivo() -> Dict[str, Dict[str, Any]]:
         except Exception:
             pass
 
-    if not mkt_map:
-        for u in [f"https://www.rava.com/cotizaciones/bonos?_t={ts_ms}", f"https://www.rava.com/cotizaciones/letras?_t={ts_ms}"]:
-            try:
-                r = GLOBAL_HTTP_SESSION.get(u, headers=hdrs, timeout=4.2)
-                if r.status_code != 200:
-                    continue
-                html_u = r.text.replace("&quot;", '"')
-                for m_obj in re.finditer(r'\{[^{}]*"(?:simbolo|especie)"\s*:\s*"([A-Z0-9]{3,7})"[^{}]*\}', html_u):
-                    b = m_obj.group(0)
-                    sim = m_obj.group(1).upper().strip()
-                    m_u = re.search(r'"(?:ultimo|px_last|close|valor)"\s*:\s*"?([+\-]?[\d\.,]+)"?', b)
-                    m_d = re.search(r'"(?:variacion|var_dia|dia|change|porc)"\s*:\s*"?([+\-−]?[\d\.,]+)"?', b)
-                    m_t = re.search(r'"(?:tir|tea|rendimiento)"\s*:\s*"?([+\-−]?[\d\.,]+)"?', b)
-                    m_p = re.search(r'"(?:paridad|parity)"\s*:\s*"?([+\-−]?[\d\.,]+)"?', b)
-                    px = normalizar_valor(m_u.group(1)) if m_u else None
-                    if px and px > 5 and sim not in mkt_map:
-                        mkt_map[sim] = {
-                            "precio": px,
-                            "var": normalizar_valor(m_d.group(1)) if m_d else 0.0,
-                            "tir": normalizar_valor(m_t.group(1)) if m_t else None,
-                            "paridad": normalizar_valor(m_p.group(1)) if m_p else None
-                        }
-            except Exception:
-                pass
+    # 2. Enriquecer con TIR, Paridad y precios faltantes desde Rava (Bonos y Letras)
+    for u in [f"https://www.rava.com/cotizaciones/bonos?_t={ts_ms}", f"https://www.rava.com/cotizaciones/letras?_t={ts_ms}"]:
+        try:
+            r = GLOBAL_HTTP_SESSION.get(u, headers=hdrs, timeout=4.2)
+            if r.status_code != 200:
+                continue
+            html_u = r.text.replace("&quot;", '"')
+            for m_obj in re.finditer(r'\{[^{}]*"(?:simbolo|especie)"\s*:\s*"([A-Z0-9]{3,7})"[^{}]*\}', html_u):
+                b = m_obj.group(0)
+                sim = m_obj.group(1).upper().strip()
+                m_u = re.search(r'"(?:ultimo|px_last|close|valor)"\s*:\s*"?([+\-]?[\d\.,]+)"?', b)
+                m_d = re.search(r'"(?:variacion|var_dia|dia|change|porc)"\s*:\s*"?([+\-−]?[\d\.,]+)"?', b)
+                m_t = re.search(r'"(?:tir|tea|rendimiento)"\s*:\s*"?([+\-−]?[\d\.,]+)"?', b)
+                m_p = re.search(r'"(?:paridad|parity)"\s*:\s*"?([+\-−]?[\d\.,]+)"?', b)
+                px = normalizar_valor(m_u.group(1)) if m_u else None
+                tir_r = normalizar_valor(m_t.group(1)) if m_t else None
+                par_r = normalizar_valor(m_p.group(1)) if m_p else None
+                if sim in mkt_map:
+                    if tir_r is not None and -40.0 <= tir_r <= 200.0:
+                        mkt_map[sim]["tir"] = tir_r
+                    if par_r is not None and 5.0 <= par_r <= 250.0:
+                        mkt_map[sim]["paridad"] = par_r
+                elif px and px > 0.1:
+                    mkt_map[sim] = {
+                        "precio": px,
+                        "var": normalizar_valor(m_d.group(1)) if m_d else 0.0,
+                        "tir": tir_r if (tir_r is not None and -40.0 <= tir_r <= 200.0) else None,
+                        "paridad": par_r if (par_r is not None and 5.0 <= par_r <= 250.0) else None
+                    }
+        except Exception:
+            pass
 
     if mkt_map:
         _DATA912_CACHE["ts"] = now_ts
@@ -2606,14 +2625,18 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
     if not rava_map:
         return None
 
-    mep_ref = 1650.0
+    mep_ref = 1665.0
     if "AL30" in rava_map and "AL30D" in rava_map and rava_map["AL30D"]["precio"] > 0:
-        ratio = rava_map["AL30"]["precio"] / rava_map["AL30D"]["precio"]
-        mep_ref = ratio * 100.0 if ratio < 15 else ratio
+        p_ars_al30 = _normalizar_escala_100vn(rava_map["AL30"]["precio"], 83260.0)
+        p_usd_al30 = _normalizar_escala_100vn(rava_map["AL30D"]["precio"], 50.01)
+        if p_usd_al30 > 0:
+            ratio = p_ars_al30 / p_usd_al30
+            if 900.0 <= ratio <= 4500.0:
+                mep_ref = ratio
 
-    a3500_ref = float(CACHE_BANDAS_CAMBIARIAS.get("dolar_mayorista") or 1630.0)
+    a3500_ref = float(CACHE_BANDAS_CAMBIARIAS.get("dolar_mayorista") or 1650.0)
     if a3500_ref < 1400.0:
-        a3500_ref = 1630.0
+        a3500_ref = 1650.0
 
     hoy = datetime.utcnow().date()
     filas = []
@@ -2625,11 +2648,25 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
             info = rava_map.get(tk) or rava_map.get(tk_base)
             if not info:
                 continue
-            px = info["precio"]
-            if suf and px > 500:
-                px = round(px / mep_ref, 2)
-            info_usd = rava_map.get(tk_base + "D")
-            px_usd_ref = info_usd["precio"] if (info_usd and info_usd["precio"] <= 500) else (px if suf else round(px / mep_ref, 2))
+            def_usd = round(def_ars / mep_ref, 2)
+            raw_px = info["precio"]
+            if suf:
+                if tk in rava_map:
+                    px = _normalizar_escala_100vn(raw_px, def_usd)
+                    if px > 300:
+                        px = round(px / mep_ref, 2)
+                else:
+                    px_ars_norm = _normalizar_escala_100vn(raw_px, def_ars)
+                    px = round(px_ars_norm / mep_ref, 2)
+                px_usd_ref = px
+            else:
+                px = _normalizar_escala_100vn(raw_px, def_ars)
+                info_usd = rava_map.get(tk_base + "D")
+                if info_usd:
+                    px_usd_ref = _normalizar_escala_100vn(info_usd["precio"], def_usd)
+                else:
+                    px_usd_ref = round(px / mep_ref, 2)
+
             dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - hoy).days)
             vd = info["var"] or 0.0
             tir_calc, par_calc, md_calc = _calcular_metricas_soberano_usd(tk_base, px_usd_ref, hoy)
@@ -2648,18 +2685,31 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
             info = rava_map.get(tk) or rava_map.get(tk_ars)
             if not info:
                 continue
-            px = info["precio"]
-            if es_mep and px > 500:
-                px = round(px / mep_ref, 2)
-            info_usd = rava_map.get(tk_mep)
-            px_usd_ref = info_usd["precio"] if (info_usd and info_usd["precio"] <= 500) else (px if es_mep else round(px / mep_ref, 2))
+            def_usd = round(def_ars / mep_ref, 2)
+            raw_px = info["precio"]
+            if es_mep:
+                if tk_mep in rava_map:
+                    px = _normalizar_escala_100vn(raw_px, def_usd)
+                    if px > 300:
+                        px = round(px / mep_ref, 2)
+                else:
+                    px_ars_norm = _normalizar_escala_100vn(raw_px, def_ars)
+                    px = round(px_ars_norm / mep_ref, 2)
+                px_usd_ref = px
+            else:
+                px = _normalizar_escala_100vn(raw_px, def_ars)
+                info_usd = rava_map.get(tk_mep)
+                px_usd_ref = _normalizar_escala_100vn(info_usd["precio"], def_usd) if info_usd else round(px / mep_ref, 2)
+
             dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - hoy).days)
             vd = info["var"] or 0.0
             tir_calc, par_calc, md_calc = _calcular_metricas_bopreal_usd(tk_ars, px_usd_ref, hoy)
+            tir = info["tir"] if info["tir"] is not None else tir_calc
+            par = info["paridad"] if info["paridad"] is not None else par_calc
             filas.append({
                 "Ticker": tk, "Vencimiento": vto, "Dias": dias,
                 "Precio": round(px, 2), "Variacion": f"+{vd:.2f}%" if vd > 0 else f"{vd:.2f}%",
-                "TIR": f"{tir_calc:.2f}%", "Paridad": f"{par_calc:.2f}%", "MD": md_calc
+                "TIR": f"{tir:.2f}%", "Paridad": f"{par:.2f}%", "MD": md_calc
             })
 
     elif clave == "lecaps":
@@ -2667,11 +2717,11 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
             info = rava_map.get(tk)
             if not info:
                 continue
-            px = info["precio"]
+            px = _normalizar_escala_100vn(info["precio"], pago_final * 0.85)
             dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - hoy).days)
             vd = info["var"] or 0.0
-            tirea = round(((pago_final / px) ** (365.0 / dias) - 1.0) * 100.0, 2)
-            tem = round(((pago_final / px) ** (30.4375 / dias) - 1.0) * 100.0, 2)
+            tirea = info["tir"] if info["tir"] is not None else round(((pago_final / px) ** (365.0 / dias) - 1.0) * 100.0, 2)
+            tem = round(((1.0 + tirea / 100.0) ** (30.4375 / 365.0) - 1.0) * 100.0, 2)
             tna = round(((pago_final / px - 1.0) * (365.0 / dias)) * 100.0, 2)
             filas.append({
                 "Ticker": tk, "Vencimiento": vto, "Dias": dias,
@@ -2685,15 +2735,16 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
             info = rava_map.get(tk)
             if not info:
                 continue
-            px = info["precio"]
+            px = _normalizar_escala_100vn(info["precio"], px_ref)
             dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - hoy).days)
             vd = info["var"] or 0.0
             ratio_px = (px / px_ref) if px_ref > 0 else 1.0
             delta_tir = -(ratio_px - 1.0) * 100.0 / max(md_ref, 0.25)
-            tir = round(max(-15.0, min(35.0, tir_ref + delta_tir)), 2)
+            tir_calc = round(max(-15.0, min(35.0, tir_ref + delta_tir)), 2)
+            tir = info["tir"] if info["tir"] is not None else tir_calc
             tem = round(((1.0 + tir / 100.0) ** (1.0 / 12.0) - 1.0) * 100.0, 2)
             tna = round(((1.0 + tir / 100.0) ** 0.5 - 1.0) * 200.0, 2)
-            par = round(par_ref * ratio_px, 2)
+            par = info["paridad"] if info["paridad"] is not None else round(par_ref * ratio_px, 2)
             filas.append({
                 "Ticker": tk, "Vencimiento": vto, "Dias": dias,
                 "Precio": round(px, 2), "Variacion": f"+{vd:.2f}%" if vd > 0 else f"{vd:.2f}%",
@@ -2706,12 +2757,13 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
             info = rava_map.get(tk)
             if not info:
                 continue
-            px = info["precio"]
+            px = _normalizar_escala_100vn(info["precio"], px_ref)
             dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - hoy).days)
             vd = info["var"] or 0.0
             md_val = round(dias / 365.0 * 0.90, 2)
             ratio_px = (px / px_ref) if px_ref > 0 else 1.0
-            tir = round(max(10.0, min(65.0, tir_ref - (ratio_px - 1.0) * 100.0 / max(md_val, 0.25))), 2)
+            tir_calc = round(max(10.0, min(65.0, tir_ref - (ratio_px - 1.0) * 100.0 / max(md_val, 0.25))), 2)
+            tir = info["tir"] if info["tir"] is not None else tir_calc
             tem = round(((1.0 + tir / 100.0) ** (1.0 / 12.0) - 1.0) * 100.0, 2)
             tna = round(tna_ref + (tir - tir_ref) * 0.85, 2)
             filas.append({
@@ -2725,13 +2777,14 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
             info = rava_map.get(tk)
             if not info:
                 continue
-            px = info["precio"]
+            px = _normalizar_escala_100vn(info["precio"], px_ref)
             dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - hoy).days)
             vd = info["var"] or 0.0
             ratio_px = (px / px_ref) if px_ref > 0 else 1.0
-            tir = round(max(5.0, min(65.0, tir_ref - (ratio_px - 1.0) * 100.0 / max(md_ref, 0.25))), 2)
+            tir_calc = round(max(5.0, min(65.0, tir_ref - (ratio_px - 1.0) * 100.0 / max(md_ref, 0.25))), 2)
+            tir = info["tir"] if info["tir"] is not None else tir_calc
             tem = round(((1.0 + tir / 100.0) ** (1.0 / 12.0) - 1.0) * 100.0, 2)
-            par = round(par_ref * ratio_px, 2)
+            par = info["paridad"] if info["paridad"] is not None else round(par_ref * ratio_px, 2)
             filas.append({
                 "Ticker": tk, "Tipo": tipo, "Vencimiento": vto, "Dias": dias,
                 "Precio": round(px, 2), "Variacion": f"+{vd:.2f}%" if vd > 0 else f"{vd:.2f}%",
@@ -2744,11 +2797,11 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
             info = rava_map.get(tk)
             if not info:
                 continue
-            px = info["precio"]
+            px = _normalizar_escala_100vn(info["precio"], def_px)
             dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - hoy).days)
             vd = info["var"] or 0.0
-            par = round((px / vn_ars) * 100.0, 2)
-            tir = round(((vn_ars / px) ** (365.0 / dias) - 1.0) * 100.0, 2)
+            par = info["paridad"] if info["paridad"] is not None else round((px / vn_ars) * 100.0, 2)
+            tir = info["tir"] if info["tir"] is not None else round(((vn_ars / px) ** (365.0 / dias) - 1.0) * 100.0, 2)
             tem = round(((1.0 + max(-0.9, tir / 100.0)) ** (1.0 / 12.0) - 1.0) * 100.0, 2)
             filas.append({
                 "Ticker": tk, "Vencimiento": vto, "Dias": dias,
