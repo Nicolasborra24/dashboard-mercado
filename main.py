@@ -2339,9 +2339,9 @@ CURVAS_FALLBACK_META = {
         ("S16F7", "2027-02-16", 105.67),
         ("S26F7", "2027-02-26", 108.37),
         ("T30A7", "2027-04-30", 157.34),
-        ("T31Y7", "2027-05-31", 151.56),
-        ("T30J7", "2027-06-30", 156.04),
-        ("S16L7", "2027-07-16", 120.44),
+        ("T31Y7", "2027-05-31", 152.07),
+        ("T30J7", "2027-06-30", 156.74),
+        ("S16L7", "2027-07-16", 120.90),
     ],
     "cer": [
         # (ticker, vencimiento, px_ref_100vn, tir_ref, par_ref, md_ref)
@@ -2713,12 +2713,17 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
             })
 
     elif clave == "lecaps":
+        from datetime import timezone, timedelta
+        hoy_ar = datetime.now(timezone(timedelta(hours=-3))).date()
+        # Liquidación estándar BYMA T+1 hábil
+        dias_settle = 3 if hoy_ar.weekday() == 4 else (2 if hoy_ar.weekday() == 5 else 1)
+        fecha_liq = hoy_ar + timedelta(days=dias_settle)
         for tk, vto, pago_final in CURVAS_FALLBACK_META["lecaps"]:
             info = rava_map.get(tk)
             if not info:
                 continue
             px = _normalizar_escala_100vn(info["precio"], pago_final * 0.85)
-            dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - hoy).days)
+            dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - fecha_liq).days)
             vd = info["var"] or 0.0
             tirea = info["tir"] if info["tir"] is not None else round(((pago_final / px) ** (365.0 / dias) - 1.0) * 100.0, 2)
             tem = round(((1.0 + tirea / 100.0) ** (30.4375 / 365.0) - 1.0) * 100.0, 2)
