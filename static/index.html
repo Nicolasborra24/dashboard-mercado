@@ -2726,7 +2726,7 @@
       const rpItem = fuenteIndices.find(x => x && x.variable === "RIESGO_PAIS") || { variable: "RIESGO_PAIS", descripcion: "Riesgo País EMBI+", valor_formateado: "1.038 pb", variacion: "+11,5%", var_mes: "+31,9%", var_anio: "+81,8%", valor: 1038 };
       const emaeItem = (datosGlobales.macro_y_fiscal || []).find(x => x && x.variable === "EMAE_ACTIVIDAD") || { variable: "EMAE_ACTIVIDAD", descripcion: "EMAE Actividad Económica", valor_formateado: "+4,2% i.a.", variacion: "+0,4% m/m", valor: 4.2, fecha: "INDEC" };
       const infIaItem = (datosGlobales.inflacion_y_ajuste || []).find(x => x && x.variable === "INFLACION_INTERANUAL") || { variable: "INFLACION_INTERANUAL", descripcion: "Inflación Interanual (Oct 2026)", valor_formateado: "29,4%", variacion: "29,4%", valor: 29.4, fecha: "Corte: Oct 2026" };
-      const desempleoItem = (datosGlobales.macro_y_fiscal || []).find(x => x && x.variable === "DESEMPLEO") || { variable: "DESEMPLEO", descripcion: "Tasa de Desempleo (EPH)", valor_formateado: "6,6%", variacion: "-0,3 pp", valor: 6.6, fecha: "INDEC EPH" };
+      const desempleoItem = (datosGlobales.macro_y_fiscal || []).find(x => x && x.variable === "DESEMPLEO") || { variable: "DESEMPLEO", descripcion: "Tasa de Desempleo (EPH)", valor_formateado: "8,3%", variacion: "+0,4 pp", valor: 8.3, fecha: "INDEC EPH 3T 2026" };
 
       const icg = window.DATOS_ACEPTACION_GOBIERNO.icg;
       const icc = window.DATOS_ACEPTACION_GOBIERNO.icc;
@@ -2737,7 +2737,7 @@
       const iccVal = Number(icc.valor) || 40.99;
       const emaeVal = !isNaN(Number(emaeItem.valor)) ? Number(emaeItem.valor) : 4.2;
       const infIaVal = !isNaN(Number(infIaItem.valor)) ? Number(infIaItem.valor) : 29.4;
-      const desempleoVal = !isNaN(Number(desempleoItem.valor)) ? Number(desempleoItem.valor) : 6.6;
+      const desempleoVal = !isNaN(Number(desempleoItem.valor)) ? Number(desempleoItem.valor) : 8.3;
 
       const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
       const diffRpPct = ((rpVal - hist3.riesgo_pais_promedio) / hist3.riesgo_pais_promedio) * 100;
