@@ -1663,7 +1663,7 @@
             const k = item.variable, v = parseFloat(item.valor);
             if (PRECIOS_ANTERIORES[k] !== undefined && !isNaN(v)) {
               if (Math.abs(v - PRECIOS_ANTERIORES[k]) >= 0.01) {
-                const invFlash = (k === "RIESGO_PAIS" || k === "INDICE_VIX");
+                const invFlash = (k === "RIESGO_PAIS" || k === "INDICE_VIX" || k === "MONEDA_DXY");
                 FLASH_REGISTRO[k] = invFlash ? (v > PRECIOS_ANTERIORES[k] ? "flash-red" : "flash-green") : (v > PRECIOS_ANTERIORES[k] ? "flash-green" : "flash-red");
                 setTimeout(() => { FLASH_REGISTRO[k] = ""; }, 1400);
               } else {
@@ -1760,7 +1760,7 @@
           valor_formateado: "$" + Number(pv.venta).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         };
       }
-      const invertirColor = (item.variable === "RIESGO_PAIS" || item.variable === "INDICE_VIX");
+      const invertirColor = (item.variable === "RIESGO_PAIS" || item.variable === "INDICE_VIX" || item.variable === "MONEDA_DXY");
       const variacion = String(item.variacion || "").replace(/Â/g, "").trim();
       let varBadge = `<span class="text-slate-400 num-editorial text-[11px] font-semibold flex items-center gap-1"><span class="text-[8px] opacity-70">▪</span><span>${variacion || "0,00%"}</span></span>`;
       if (variacion.includes("+")) {
