@@ -7,7 +7,50 @@
   <meta http-equiv="Expires" content="0">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Monitor Maestro De Mercado</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.tailwindcss.com">
+    window.abrirModalSaludFuentes = function() {
+      const m = document.getElementById("modal-salud-fuentes");
+      if (!m) return;
+      m.classList.remove("hidden");
+      window.cargarSaludFuentes();
+    };
+    window.cerrarModalSaludFuentes = function() {
+      const m = document.getElementById("modal-salud-fuentes");
+      if (m) m.classList.add("hidden");
+    };
+    window.cargarSaludFuentes = async function() {
+      const lista = document.getElementById("salud-fuentes-lista");
+      const resEl = document.getElementById("salud-fuentes-resumen");
+      if (!lista) return;
+      lista.innerHTML = '<div class="col-span-full py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Auditando fuentes...</div>';
+      const data = await fetchJsonSeguro("/api/salud/fuentes?t=" + Date.now());
+      if (!data || !Array.isArray(data.fuentes)) {
+        lista.innerHTML = '<div class="col-span-full py-8 text-center text-rose-400">No se pudo consultar /api/salud/fuentes</div>';
+        return;
+      }
+      const r = data.resumen || {};
+      if (resEl) {
+        resEl.textContent = `OK: ${r.ok || 0} • Degradado: ${r.degradado || 0} • Error: ${r.error || 0} • Act. ${data.ultima_actualizacion || "--:--"}`;
+      }
+      lista.innerHTML = data.fuentes.map(f => {
+        const cls = f.estado === "OK"
+          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/35"
+          : (f.estado === "DEGRADADO" ? "bg-amber-500/15 text-amber-300 border-amber-500/35" : "bg-rose-500/15 text-rose-300 border-rose-500/35");
+        return `
+          <div class="rounded-xl border border-slate-800/60 bg-slate-950/60 p-3 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-white font-sans font-bold text-xs truncate">${f.nombre}</span>
+              <span class="px-2 py-0.5 rounded-full border text-[9px] font-bold shrink-0 ${cls}">${f.estado}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+              <span class="truncate">${f.detalle || "-"}</span>
+              <span class="text-slate-500 shrink-0">${f.grupo || ""}</span>
+            </div>
+          </div>`;
+      }).join("");
+    };
+
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -164,7 +207,7 @@
       </div>
     </div>
     <div class="flex items-center gap-3">
-      <span id="sync-status" class="flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 shadow-[0_0_8px_rgba(16,185,129,0.2)]">
+      <span id="sync-status" onclick="window.abrirModalSaludFuentes()" title="Ver estado de todas las fuentes" class="cursor-pointer hover:bg-emerald-500/20 transition flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 shadow-[0_0_8px_rgba(16,185,129,0.2)]">
         <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Sincronizado
       </span>
       <span id="last-update" class="text-[11px] text-slate-400 font-mono">--:--:--</span>
@@ -4678,5 +4721,30 @@
       }
     });
   </script>
+
+  <div id="modal-salud-fuentes" class="hidden fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) window.cerrarModalSaludFuentes()">
+    <div class="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl border border-slate-700/60 bg-[#070d19]/95 shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-800/60 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-7 h-7 rounded-lg bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-300 text-xs">
+            <i class="fa-solid fa-heart-pulse"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-white tracking-wide">Estado de Fuentes de Extracción</h3>
+            <p id="salud-fuentes-resumen" class="text-[11px] text-slate-400 font-mono">Consultando...</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="window.cargarSaludFuentes()" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-cyan-500/20 border border-slate-700/60 text-xs text-slate-200 font-mono transition">
+            <i class="fa-solid fa-rotate mr-1"></i>Chequear
+          </button>
+          <button onclick="window.cerrarModalSaludFuentes()" class="w-7 h-7 rounded-lg bg-slate-800/80 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 transition flex items-center justify-center">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+      <div id="salud-fuentes-lista" class="p-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-mono"></div>
+    </div>
+  </div>
 </body>
 </html>

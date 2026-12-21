@@ -4101,6 +4101,101 @@ def inicio():
         )
     return {"mensaje": "Servidor activo", "ultima_actualizacion": ULTIMA_ACTUALIZACION}
 
+
+@app.get("/api/salud/fuentes")
+def ver_salud_todas_las_fuentes():
+    """Audita en vivo el estado de todas las fuentes de extraccion del dashboard."""
+    ahora_ts = time.time()
+    fuentes = []
+
+    def _add(nombre: str, grupo: str, ok: bool, estado: str, detalle: str, cant: int = 0):
+        fuentes.append({
+            "nombre": nombre,
+            "grupo": grupo,
+            "ok": ok,
+            "estado": estado,
+            "detalle": detalle,
+            "cantidad": cant,
+        })
+
+    # Rava API Bonos y Curvas
+    rava_map = _RAVA_BONOS_API_CACHE.get("map") or {}
+    rava_age = int(ahora_ts - (_RAVA_BONOS_API_CACHE.get("ts") or 0))
+    tz = rava_map.get("TZXD7")
+    if len(rava_map) >= 100 and rava_age < 180:
+        _add("Rava API (Bonos y Curvas)", "Renta Fija", True, "OK", f"Act. hace {rava_age}s • TZXD7 TIR: {tz.get('tir')}%" if tz else f"Act. hace {rava_age}s", len(rava_map))
+    elif len(rava_map) > 0:
+        _add("Rava API (Bonos y Curvas)", "Renta Fija", False, "DEGRADADO", f"Cache viejo ({rava_age}s)", len(rava_map))
+    else:
+        _add("Rava API (Bonos y Curvas)", "Renta Fija", False, "ERROR", "Sin datos en cache", 0)
+
+    with CACHE_LOCK:
+        # Curvas en dashboard
+        for k_c, lbl_c in [("lecaps", "Curva LECAP/BONCAP"), ("cer", "Curva CER"), ("soberanos", "Curva Soberanos"), ("bopreales", "Curva Bopreales"), ("us_treasuries", "US Treasuries")]:
+            tab = (CACHE_CURVAS_SJB.get(k_c) or {}).get("tabla") or []
+            _add(lbl_c, "Renta Fija", len(tab) >= 2, "OK" if len(tab) >= 2 else "DEGRADADO", f"{len(tab)} especies cargadas", len(tab))
+
+        # Inflacion implicita
+        inf_imp = CACHE_INFLACION_IMPLICITA or {}
+        n_inf = len(inf_imp.get("series") or inf_imp.get("labels") or [])
+        _add("Inflación Implícita", "Inflación", n_inf >= 5, "OK" if n_inf >= 5 else "DEGRADADO", f"{n_inf} meses ({inf_imp.get('fuente', 'BASE')})", n_inf)
+
+        # Riesgo Pais & Merval
+        idxs = CACHE_VARIABLES.get("indices") or []
+        rp = next((x for x in idxs if x.get("variable") == "RIESGO_PAIS"), {})
+        rp_live = bool(rp.get("_live"))
+        _add("Riesgo País (EMBI+)", "Índices AR", bool(rp.get("valor")), "OK" if rp_live else "DEGRADADO", f"{rp.get('valor_formateado', '-')} ({rp.get('_fuente', 'CACHE')})", 1)
+
+        # Dolares
+        dols = CACHE_VARIABLES.get("dolar_y_cambiario") or []
+        _add("Dólar y Brechas", "Cambiario", len(dols) >= 7, "OK" if len(dols) >= 7 else "DEGRADADO", f"{len(dols)} tipos de cambio", len(dols))
+
+        # Bandas BCRA
+        _add("Bandas Cambiarias BCRA", "Cambiario", bool(CACHE_BANDAS_CAMBIARIAS.get("banda_superior")), "OK" if CACHE_BANDAS_CAMBIARIAS.get("banda_superior") else "DEGRADADO", f"Vigencia: {CACHE_BANDAS_CAMBIARIAS.get('fecha_banda', '-')}", 1)
+
+        # Tasas y Reservas
+        tasas = CACHE_VARIABLES.get("tasas_y_monetario") or []
+        res_u = next((x for x in tasas if x.get("variable") == "RESERVAS_USD"), {})
+        _add("Tasas y Reservas BCRA", "Monetario", len(tasas) >= 6, "OK" if len(tasas) >= 6 else "DEGRADADO", f"Reservas: {res_u.get('valor_formateado', '-')}", len(tasas))
+
+        # Acciones AR
+        acc_m = CACHE_ACCIONES_ARGENTINA.get("merval") or []
+        _add("Acciones AR (Merval)", "Renta Variable", len(acc_m) >= 15, "OK" if len(acc_m) >= 15 else "DEGRADADO", f"{len(acc_m)} especies", len(acc_m))
+
+        # Finviz Sectores
+        fz_1d = CACHE_FINVIZ_SECTORES.get("1D") or []
+        _add("Sectores Wall Street (Finviz)", "EE.UU.", len(fz_1d) >= 8, "OK" if len(fz_1d) >= 8 else "DEGRADADO", f"{len(fz_1d)} sectores", len(fz_1d))
+
+        # Agro BCR
+        agro = CACHE_VARIABLES.get("commodities_agro_energia") or []
+        _add("Granos Pizarra Rosario (BCR)", "Commodities", len(agro) >= 5, "OK" if len(agro) >= 5 else "DEGRADADO", f"{len(agro)} granos/energía", len(agro))
+
+        # Billeteras
+        bil_g = (_BILLETERAS_CACHE.get("data") or {}).get("garantizado") or []
+        _add("Rendimiento Billeteras", "Tasas", len(bil_g) >= 5, "OK" if len(bil_g) >= 5 else "DEGRADADO", f"{len(bil_g)} entidades", len(bil_g))
+
+        # Codicia y Miedo
+        fg_ok = bool((_FG_CACHE.get("data") or {}).get("indice"))
+        _add("Codicia y Miedo (US / AR)", "Sentimiento", fg_ok, "OK" if fg_ok else "DEGRADADO", "Pilares activos" if fg_ok else "Calculando", 2 if fg_ok else 0)
+
+        # Calendarios y Licitaciones
+        _add("Calendario INDEC", "Calendarios", len(CACHE_CALENDARIO_INDEC) >= 10, "OK" if len(CACHE_CALENDARIO_INDEC) >= 10 else "DEGRADADO", f"{len(CACHE_CALENDARIO_INDEC)} eventos", len(CACHE_CALENDARIO_INDEC))
+        _add("Calendario EE.UU.", "Calendarios", len(CACHE_CALENDARIO_USA) >= 5, "OK" if len(CACHE_CALENDARIO_USA) >= 5 else "DEGRADADO", f"{len(CACHE_CALENDARIO_USA)} eventos", len(CACHE_CALENDARIO_USA))
+        _add("Licitaciones MAE", "Calendarios", len(CACHE_LICITACIONES_MAE) >= 5, "OK" if len(CACHE_LICITACIONES_MAE) >= 5 else "DEGRADADO", f"{len(CACHE_LICITACIONES_MAE)} licitaciones", len(CACHE_LICITACIONES_MAE))
+
+        # Noticias / Drivers
+        t5 = CACHE_NOTICIAS_DRIVERS.get("top5") or []
+        _add("Noticias y Drivers", "Noticias", len(t5) >= 3, "OK" if len(t5) >= 3 else "DEGRADADO", f"{len(t5)} top drivers • {CACHE_NOTICIAS_DRIVERS.get('updated') or 'Base'}", len(t5))
+
+    ok_cnt = sum(1 for x in fuentes if x["estado"] == "OK")
+    deg_cnt = sum(1 for x in fuentes if x["estado"] == "DEGRADADO")
+    err_cnt = sum(1 for x in fuentes if x["estado"] == "ERROR")
+    return {
+        "ultima_actualizacion": ULTIMA_ACTUALIZACION or "Iniciando...",
+        "resumen": {"total": len(fuentes), "ok": ok_cnt, "degradado": deg_cnt, "error": err_cnt},
+        "fuentes": fuentes,
+    }
+
 @app.get("/api/salud")
 def ver_salud_sincronizacion():
     with CACHE_LOCK:
