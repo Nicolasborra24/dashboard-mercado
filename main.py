@@ -2794,9 +2794,6 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
         hoy_ar = datetime.now(timezone(timedelta(hours=-3))).date()
         dias_settle = 3 if hoy_ar.weekday() == 4 else (2 if hoy_ar.weekday() == 5 else 1)
         fecha_liq = hoy_ar + timedelta(days=dias_settle)
-        cer_vivo = _obtener_cer_vivo()
-        cer_base_ref = 685.40
-        factor_cer = (cer_vivo / cer_base_ref) if (cer_vivo > 100 and cer_base_ref > 0) else 1.0
 
         for tk, vto, px_ref, tir_ref, par_ref, md_ref in CURVAS_FALLBACK_META["cer"]:
             info = rava_map.get(tk)
@@ -2804,20 +2801,20 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
                 continue
             vto_dt = datetime.strptime(vto, "%Y-%m-%d").date()
             dias = max(1, (vto_dt - fecha_liq).days)
-            px = _normalizar_escala_100vn(info["precio"], px_ref * factor_cer)
+            px = _normalizar_escala_100vn(info["precio"], px_ref)
             vd = info["var"] or 0.0
 
-            vt_ref = (px_ref / (par_ref / 100.0)) if par_ref > 0 else px_ref
-            vt_hoy = vt_ref * factor_cer
+            ratio_px = (px / px_ref) if px_ref > 0 else 1.0
+            par_calc = round(par_ref * ratio_px, 2)
 
             if tk.startswith("TZX") or tk.startswith("X"):
-                tir_calc, par_calc, md_calc = _resolver_tir_md([(vto_dt, vt_hoy)], px, fecha_liq, vt_hoy)
-                tir_calc = round(max(-20.0, min(40.0, tir_calc)), 2)
+                # Valor tecnico de referencia sin distorsionar por cer_base_ref viejo
+                vt_ref = (px_ref / (par_ref / 100.0)) if par_ref > 0 else px_ref
+                tir_calc, par_calc, md_calc = _resolver_tir_md([(vto_dt, vt_ref)], px, fecha_liq, vt_ref)
+                tir_calc = round(max(-15.0, min(35.0, tir_calc)), 2)
             else:
-                par_calc = round((px / vt_hoy) * 100.0, 2) if vt_hoy > 0 else par_ref
-                ratio_par = (par_calc / par_ref) if par_ref > 0 else 1.0
-                delta_tir = -(ratio_par - 1.0) * 100.0 / max(md_ref, 0.25)
-                tir_calc = round(max(-20.0, min(40.0, tir_ref + delta_tir)), 2)
+                delta_tir = -(ratio_px - 1.0) * 100.0 / max(md_ref, 0.25)
+                tir_calc = round(max(-15.0, min(35.0, tir_ref + delta_tir)), 2)
                 md_calc = round(md_ref, 2)
 
             tir = info["tir"] if info["tir"] is not None else tir_calc
