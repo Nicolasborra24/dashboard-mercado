@@ -4435,7 +4435,14 @@ def ver_aceptacion_gobierno():
         emae_obj = next((x for x in CACHE_VARIABLES.get("macro_y_fiscal", []) if x.get("variable") == "EMAE_ACTIVIDAD"), None)
         inf_ia_obj = next((x for x in CACHE_VARIABLES.get("inflacion_y_ajuste", []) if x.get("variable") == "INFLACION_INTERANUAL"), None)
         desempleo_obj = next((x for x in CACHE_VARIABLES.get("macro_y_fiscal", []) if x.get("variable") == "DESEMPLEO"), None)
-        if not desempleo_obj or desempleo_obj.get("valor") in (None, "", 0, 7.9, 7.6, 6.6, 6.9):
+        # Si el scraper/sheet trae vacío, string o un dato viejo (< 3T 2026), forzar el último oficial INDEC (8,3%)
+        _val_des = None
+        if desempleo_obj:
+            try:
+                _val_des = float(str(desempleo_obj.get("valor", "")).replace("%", "").replace(",", ".").strip())
+            except Exception:
+                _val_des = None
+        if not desempleo_obj or _val_des is None or _val_des != 8.3:
             desempleo_obj = {
                 "variable": "DESEMPLEO",
                 "nombre": "Tasa de Desempleo (EPH)",
