@@ -2724,7 +2724,7 @@
     window.renderizarSeccionAceptacionGobierno = function() {
       const fuenteIndices = (datosGlobales.indices && datosGlobales.indices.length > 0) ? datosGlobales.indices : window.INDICES_ESTATICOS_BASE;
       const rpItem = fuenteIndices.find(x => x && x.variable === "RIESGO_PAIS") || { variable: "RIESGO_PAIS", descripcion: "Riesgo País EMBI+", valor_formateado: "805 pb", variacion: "-1,4%", var_mes: "-5,1%", var_anio: "+41,0%", valor: 805 };
-      const emaeItem = (datosGlobales.macro_y_fiscal || []).find(x => x && x.variable === "EMAE_ACTIVIDAD") || { variable: "EMAE_ACTIVIDAD", descripcion: "EMAE Actividad Económica", valor_formateado: "+4,2% i.a.", variacion: "+0,4% m/m", valor: 4.2, fecha: "INDEC" };
+      const emaeItem = (datosGlobales.macro_y_fiscal || []).find(x => x && x.variable === "EMAE_ACTIVIDAD") || { variable: "EMAE_ACTIVIDAD", descripcion: "EMAE Actividad Económica", valor_formateado: "-1,2% i.a.", variacion: "+1,1% m/m", valor: -1.2, fecha: "INDEC (Sep 2026)" };
       const infIaItem = (datosGlobales.inflacion_y_ajuste || []).find(x => x && x.variable === "INFLACION_INTERANUAL") || { variable: "INFLACION_INTERANUAL", descripcion: "Inflación Interanual (Nov 2026)", valor_formateado: "31,9%", variacion: "31,9%", valor: 31.9, fecha: "Corte: Nov 2026" };
       const desempleoItem = (datosGlobales.macro_y_fiscal || []).find(x => x && x.variable === "DESEMPLEO") || { variable: "DESEMPLEO", descripcion: "Tasa de Desempleo (EPH)", valor_formateado: "8,3%", variacion: "+0,4 pp", valor: 8.3, fecha: "INDEC EPH 3T 2026" };
 
@@ -2735,7 +2735,7 @@
       const rpVal = Number(rpItem.valor) || 805;
       const icgVal = Number(icg.valor) || 2.04;
       const iccVal = Number(icc.valor) || 40.99;
-      const emaeVal = !isNaN(Number(emaeItem.valor)) ? Number(emaeItem.valor) : 4.2;
+      const emaeVal = !isNaN(Number(emaeItem.valor)) ? Number(emaeItem.valor) : -1.2;
       const infIaVal = !isNaN(Number(infIaItem.valor)) ? Number(infIaItem.valor) : 31.9;
       const desempleoVal = !isNaN(Number(desempleoItem.valor)) ? Number(desempleoItem.valor) : 8.3;
 

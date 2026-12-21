@@ -494,7 +494,7 @@ CACHE_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
         {"variable": "IMPORTACIONES", "descripcion": "Importaciones", "categoria": "macro_y_fiscal", "valor_formateado": "US$ 6.120 M", "variacion": "+6,5%", "valor": 6120.0, "fecha": "INDEC ICA"},
         {"variable": "RESULTADO_FISCAL", "descripcion": "Resultado Fiscal Primario", "categoria": "macro_y_fiscal", "valor_formateado": "$ 980.500 M", "variacion": "Superávit", "valor": 980500.0, "fecha": "Min. Economía"},
         {"variable": "RECAUDACION_TRIBUTARIA", "descripcion": "Recaudación Tributaria", "categoria": "macro_y_fiscal", "valor_formateado": "$ 14.850.000 M", "variacion": "+38,2% i.a.", "valor": 14850000.0, "fecha": "ARCA"},
-        {"variable": "EMAE_ACTIVIDAD", "descripcion": "EMAE Actividad Económica", "categoria": "macro_y_fiscal", "valor_formateado": "+4,2% i.a.", "variacion": "+0,4% m/m", "valor": 4.2, "fecha": "INDEC"},
+        {"variable": "EMAE_ACTIVIDAD", "descripcion": "EMAE Actividad Económica", "categoria": "macro_y_fiscal", "valor_formateado": "-1,2% i.a.", "variacion": "+1,1% m/m", "valor": -1.2, "fecha": "INDEC (Sep 2026)"},
         {"variable": "PIB_ARG", "descripcion": "PIB Argentina (Var. i.a.)", "categoria": "macro_y_fiscal", "valor_formateado": "+3,8% i.a.", "variacion": "+3,8%", "valor": 3.8, "fecha": "INDEC"},
         {"variable": "SALARIO_MINIMO", "descripcion": "Salario Mínimo Vital y Móvil", "categoria": "macro_y_fiscal", "valor_formateado": "$ 322.000", "variacion": "Vigente", "valor": 322000.0, "fecha": "Oficial"},
         {"variable": "JUBILACION_MINIMA", "descripcion": "Jubilación Mínima (con bono)", "categoria": "macro_y_fiscal", "valor_formateado": "$ 385.000", "variacion": "+2,1%", "valor": 385000.0, "fecha": "ANSES"},
@@ -4427,12 +4427,51 @@ def actualizar_aceptacion_utdt() -> Dict[str, Any]:
         _UTDT_LOCK.release()
     return CACHE_ACEPTACION_GOBIERNO
 
+
+_EMAE_CACHE = {"ts": 0.0, "data": None}
+
+def obtener_emae_oficial_vivo():
+    now = time.time()
+    if _EMAE_CACHE["data"] and (now - _EMAE_CACHE["ts"]) < 21600.0:
+        return _EMAE_CACHE["data"]
+    try:
+        # 143.3_NO_PR_2004_A_21 = EMAE Original | 143.3_NO_PR_2004_A_31 = EMAE Desestacionalizado
+        url = "https://apis.datos.gob.ar/series/api/series/?ids=143.3_NO_PR_2004_A_21,143.3_NO_PR_2004_A_31&last=14&format=json"
+        r = requests.get(url, timeout=8)
+        if r.status_code == 200:
+            rows = r.json().get("data") or []
+            if len(rows) >= 13:
+                ult_fecha, ult_orig, ult_des = rows[-1]
+                prev_des = rows[-2][2]
+                yoy_orig = rows[-13][1]
+                if ult_orig and yoy_orig and ult_des and prev_des:
+                    var_ia = ((float(ult_orig) / float(yoy_orig)) - 1.0) * 100.0
+                    var_mm = ((float(ult_des) / float(prev_des)) - 1.0) * 100.0
+                    anio, mes = ult_fecha[:4], ult_fecha[5:7]
+                    meses = {"01":"Ene","02":"Feb","03":"Mar","04":"Abr","05":"May","06":"Jun","07":"Jul","08":"Ago","09":"Sep","10":"Oct","11":"Nov","12":"Dic"}
+                    obj = {
+                        "variable": "EMAE_ACTIVIDAD",
+                        "descripcion": "EMAE Actividad Económica",
+                        "categoria": "macro_y_fiscal",
+                        "valor_formateado": f"{var_ia:+.1f}% i.a.".replace(".", ","),
+                        "variacion": f"{var_mm:+.1f}% m/m".replace(".", ","),
+                        "valor": round(var_ia, 1),
+                        "fecha": f"INDEC ({meses.get(mes, mes)} {anio})"
+                    }
+                    _EMAE_CACHE["data"] = obj
+                    _EMAE_CACHE["ts"] = now
+                    return obj
+    except Exception:
+        pass
+    return _EMAE_CACHE["data"]
+
 @app.get("/api/aceptacion-gobierno")
 def ver_aceptacion_gobierno():
     datos_utdt = actualizar_aceptacion_utdt()
     with CACHE_LOCK:
         rp_obj = next((x for x in CACHE_VARIABLES.get("indices", []) if x.get("variable") == "RIESGO_PAIS"), None)
-        emae_obj = next((x for x in CACHE_VARIABLES.get("macro_y_fiscal", []) if x.get("variable") == "EMAE_ACTIVIDAD"), None)
+        emae_vivo = obtener_emae_oficial_vivo()
+        emae_obj = emae_vivo if emae_vivo else next((x for x in CACHE_VARIABLES.get("macro_y_fiscal", []) if x.get("variable") == "EMAE_ACTIVIDAD"), None)
         inf_ia_obj = next((x for x in CACHE_VARIABLES.get("inflacion_y_ajuste", []) if x.get("variable") == "INFLACION_INTERANUAL"), None)
         desempleo_obj = next((x for x in CACHE_VARIABLES.get("macro_y_fiscal", []) if x.get("variable") == "DESEMPLEO"), None)
         # Si el scraper/sheet trae vacío, string o un dato viejo (< 3T 2026), forzar el último oficial INDEC (8,3%)
