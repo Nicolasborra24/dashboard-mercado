@@ -4102,6 +4102,52 @@ def inicio():
     return {"mensaje": "Servidor activo", "ultima_actualizacion": ULTIMA_ACTUALIZACION}
 
 
+
+_BCRA_TASAS_EXTRA_CACHE = {"ts": 0.0, "items": []}
+
+def obtener_tasas_bcra_oficiales():
+    """Trae Préstamos Personales, Adelantos en CC y BAIBAR desde la API oficial del BCRA (v2.0)."""
+    now = time.time()
+    if _BCRA_TASAS_EXTRA_CACHE["items"] and (now - _BCRA_TASAS_EXTRA_CACHE["ts"]) < 3600.0:
+        return _BCRA_TASAS_EXTRA_CACHE["items"]
+    try:
+        url = "https://api.bcra.gob.ar/estadisticas/v2.0/principalesvariables"
+        r = requests.get(url, timeout=10, verify=False)
+        if r.status_code != 200:
+            return _BCRA_TASAS_EXTRA_CACHE["items"]
+        results = r.json().get("results") or []
+        encontrados = []
+        busquedas = [
+            ("PRESTAMOS_PERSONALES", "Préstamos Personales (TNA)", ["préstamos personales", "prestamos personales"]),
+            ("ADELANTOS_CC", "Adelantos en Cta. Cte. (TNA)", ["adelantos en cuenta corriente"]),
+            ("BAIBAR", "Tasa BAIBAR (TNA)", ["baibar"]),
+        ]
+        for var_key, nombre_ui, keywords in busquedas:
+            match = next(
+                (x for x in results if any(k in str(x.get("descripcion", "")).lower() for k in keywords)),
+                None
+            )
+            if match and match.get("valor") is not None:
+                val = float(match["valor"])
+                fecha = str(match.get("fecha", ""))[:10]
+                encontrados.append({
+                    "variable": var_key,
+                    "descripcion": nombre_ui,
+                    "categoria": "tasas_y_monetario",
+                    "valor": val,
+                    "valor_formateado": f"{val:.2f}%".replace(".", ","),
+                    "variacion": "TNA",
+                    "fecha": f"BCRA ({fecha})" if fecha else "BCRA Oficial",
+                    "_live": True,
+                    "_fuente": "BCRA_API_V2",
+                })
+        if encontrados:
+            _BCRA_TASAS_EXTRA_CACHE["items"] = encontrados
+            _BCRA_TASAS_EXTRA_CACHE["ts"] = now
+        return encontrados or _BCRA_TASAS_EXTRA_CACHE["items"]
+    except Exception:
+        return _BCRA_TASAS_EXTRA_CACHE["items"]
+
 @app.get("/api/salud/fuentes")
 def ver_salud_todas_las_fuentes():
     """Audita en vivo el estado de todas las fuentes de extraccion del dashboard."""
@@ -4224,7 +4270,14 @@ def ver_bcra(formato: str = Query("agrupado")):
             for v in CACHE_VARIABLES.values():
                 lista_plana.extend(v)
             return lista_plana
-        return CACHE_VARIABLES
+        _extras_bcra = obtener_tasas_bcra_oficiales()
+    if _extras_bcra:
+        with CACHE_LOCK:
+            _tasas = [x for x in (CACHE_VARIABLES.get("tasas_y_monetario") or []) if "call" not in str(x.get("variable", "")).lower() and "call" not in str(x.get("descripcion", "")).lower()]
+            _keys_extra = {e["variable"] for e in _extras_bcra}
+            _tasas = [x for x in _tasas if x.get("variable") not in _keys_extra]
+            CACHE_VARIABLES["tasas_y_monetario"] = _tasas + _extras_bcra
+    return CACHE_VARIABLES
 
 @app.get("/api/acciones/argentina")
 def ver_acciones_argentina():
