@@ -3754,11 +3754,11 @@ def extraer_calendario_usa(forzar: bool = False) -> List[Dict[str, Any]]:
 
         # Fuente 1 (Principal): FXStreet Calendar API en español (datos en vivo + isBetterThanExpected)
         try:
-            url_fxs = f"https://calendar-api.fxstreet.com/es/api/v1/eventDates/{d_desde}/{d_hasta}?&volatilities=HIGH&countries=US&rows=300"
+            url_fxs = f"https://calendar-api.fxstreet.com/es/api/v1/eventDates/{d_desde}/{d_hasta}?volatilities=HIGH&countries=US&rows=300"
             r_fxs = GLOBAL_HTTP_SESSION.get(
                 url_fxs,
                 headers={**hdrs_std, "Origin": "https://www.fxstreet.es", "Referer": "https://www.fxstreet.es/calendario-economico"},
-                timeout=6.0
+                timeout=10.0
             )
             if r_fxs.status_code == 200:
                 lista_fxs = r_fxs.json()
@@ -3813,11 +3813,11 @@ def extraer_calendario_usa(forzar: bool = False) -> List[Dict[str, Any]]:
                             "anterior": _formatear_valor_cal_usa(prev_raw, un, pot),
                             "resultado": resultado
                         })
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[CAL_USA] Error FXStreet: {e}")
 
         # Fuente 2 (Respaldo automático): TradingView Economic Calendar API
-        if len(extraidos) < 5:
+        if len(extraidos) < 3:
             try:
                 url_tv = f"https://economic-calendar.tradingview.com/events?from={d_desde}&to={d_hasta}&countries=US"
                 r_tv = GLOBAL_HTTP_SESSION.get(
