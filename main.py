@@ -2871,15 +2871,16 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
                 tir_calc = round(max(-15.0, min(35.0, tir_ref + delta_tir)), 2)
                 md_calc = round(md_ref, 2)
 
-            tir = info["tir"] if info["tir"] is not None else tir_calc
-            par = info["paridad"] if info["paridad"] is not None else par_calc
+            _rv = (_RAVA_BONOS_API_CACHE.get("map") or {}).get(tk) or {}
+            tir = _rv["tir"] if _rv.get("tir") is not None else (info["tir"] if info.get("tir") is not None else tir_calc)
+            par = _rv["paridad"] if _rv.get("paridad") is not None else (info["paridad"] if info.get("paridad") is not None else par_calc)
             tem = round(((1.0 + tir / 100.0) ** (1.0 / 12.0) - 1.0) * 100.0, 2)
             tna = round(((1.0 + tir / 100.0) ** 0.5 - 1.0) * 200.0, 2)
             filas.append({
                 "Ticker": tk, "Vencimiento": vto, "Dias": dias,
                 "Precio": round(px, 2), "Variacion": f"+{vd:.2f}%" if vd > 0 else f"{vd:.2f}%",
                 "TIR": f"{tir:.2f}%", "TEM": f"{tem:.2f}%", "TNA": f"{tna:.2f}%",
-                "Paridad": f"{par:.2f}%", "MD": round(info["md"] if info.get("md") is not None else md_calc, 2)
+                "Paridad": f"{par:.2f}%", "MD": round(_rv["md"] if _rv.get("md") is not None else (info["md"] if info.get("md") is not None else md_calc), 2)
             })
 
     elif clave == "tamar":
