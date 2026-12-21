@@ -2863,7 +2863,12 @@ def fetch_una_curva_sjb(clave: str, url: str) -> tuple:
             mon_part = "" if "moneda=" in cat_v else "&moneda=ARS"
             urls_try.append(f"https://sjbdashboards.up.railway.app/api/intradiario/tabla?categoria={cat_v}{mon_part}&_t={ts_ms}")
 
-    # SJB es siempre la fuente madre: si falló hace poco, reintenta automáticamente cada 3 min
+    # 1. Rava es la fuente principal para todas las curvas de bonos y letras
+    fb_rava = _fetch_curva_rava_respaldo(clave)
+    if fb_rava and fb_rava.get("tabla"):
+        return clave, fb_rava
+
+    # 2. Respaldo secundario: SJB si Rava no devolvió datos suficientes
     probar_sjb = (now_ts - _SJB_CURVAS_HEALTH["last_fail"]) >= _SJB_CURVAS_HEALTH["cooldown_seg"]
     if probar_sjb:
         sjb_rechazo_auth = False
@@ -2882,10 +2887,6 @@ def fetch_una_curva_sjb(clave: str, url: str) -> tuple:
                 pass
         if sjb_rechazo_auth or _SJB_CURVAS_HEALTH["last_fail"] == 0.0:
             _SJB_CURVAS_HEALTH["last_fail"] = now_ts
-
-    fb_gen = _fetch_curva_rava_respaldo(clave)
-    if fb_gen:
-        return clave, fb_gen
 
     return clave, None
 
