@@ -4106,47 +4106,52 @@ def inicio():
 _BCRA_TASAS_EXTRA_CACHE = {"ts": 0.0, "items": []}
 
 def obtener_tasas_bcra_oficiales():
-    """Trae Préstamos Personales, Adelantos en CC y BAIBAR desde la API oficial del BCRA (v2.0)."""
+    """Trae BAIBAR (3139), Adelantos en Cta. Cte. (7924) y Préstamos Personales (7925) desde API BCRA v4.0."""
     now = time.time()
     if _BCRA_TASAS_EXTRA_CACHE["items"] and (now - _BCRA_TASAS_EXTRA_CACHE["ts"]) < 3600.0:
         return _BCRA_TASAS_EXTRA_CACHE["items"]
-    try:
-        url = "https://api.bcra.gob.ar/estadisticas/v2.0/principalesvariables"
-        r = requests.get(url, timeout=10, verify=False)
-        if r.status_code != 200:
-            return _BCRA_TASAS_EXTRA_CACHE["items"]
-        results = r.json().get("results") or []
-        encontrados = []
-        busquedas = [
-            ("PRESTAMOS_PERSONALES", "Préstamos Personales (TNA)", ["préstamos personales", "prestamos personales"]),
-            ("ADELANTOS_CC", "Adelantos en Cta. Cte. (TNA)", ["adelantos en cuenta corriente"]),
-            ("BAIBAR", "Tasa BAIBAR (TNA)", ["baibar"]),
-        ]
-        for var_key, nombre_ui, keywords in busquedas:
-            match = next(
-                (x for x in results if any(k in str(x.get("descripcion", "")).lower() for k in keywords)),
-                None
-            )
-            if match and match.get("valor") is not None:
-                val = float(match["valor"])
-                fecha = str(match.get("fecha", ""))[:10]
-                encontrados.append({
-                    "variable": var_key,
-                    "descripcion": nombre_ui,
-                    "categoria": "tasas_y_monetario",
-                    "valor": val,
-                    "valor_formateado": f"{val:.2f}%".replace(".", ","),
-                    "variacion": "TNA",
-                    "fecha": f"BCRA ({fecha})" if fecha else "BCRA Oficial",
-                    "_live": True,
-                    "_fuente": "BCRA_API_V2",
-                })
-        if encontrados:
-            _BCRA_TASAS_EXTRA_CACHE["items"] = encontrados
-            _BCRA_TASAS_EXTRA_CACHE["ts"] = now
-        return encontrados or _BCRA_TASAS_EXTRA_CACHE["items"]
-    except Exception:
-        return _BCRA_TASAS_EXTRA_CACHE["items"]
+    series = [
+        (3139, "BAIBAR", "Tasa BAIBAR (TNA)"),
+        (7924, "ADELANTOS_CC", "Adelantos en Cta. Cte. (TNA)"),
+        (7925, "PRESTAMOS_PERSONALES", "Préstamos Personales (TNA)"),
+    ]
+    encontrados = []
+    headers = {"User-Agent": "Mozilla/5.0"}
+    for id_var, var_key, nombre_ui in series:
+        try:
+            url = f"https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/{id_var}?limit=5"
+            r = requests.get(url, headers=headers, timeout=10, verify=False)
+            if r.status_code != 200:
+                continue
+            results = r.json().get("results") or []
+            if not results:
+                continue
+            detalle = results[0].get("detalle") or []
+            if not detalle:
+                continue
+            val = float(detalle[0]["valor"])
+            fecha = str(detalle[0].get("fecha", ""))[:10]
+            var_str = "TNA"
+            if len(detalle) >= 2 and detalle[1].get("valor") is not None:
+                diff = val - float(detalle[1]["valor"])
+                var_str = f"{diff:+.2f} pp".replace(".", ",")
+            encontrados.append({
+                "variable": var_key,
+                "descripcion": nombre_ui,
+                "categoria": "tasas_y_monetario",
+                "valor": val,
+                "valor_formateado": f"{val:.2f}% TNA".replace(".", ","),
+                "variacion": var_str,
+                "fecha": f"BCRA ({fecha})" if fecha else "BCRA Oficial",
+                "_live": True,
+                "_fuente": "BCRA_API_V4",
+            })
+        except Exception:
+            continue
+    if encontrados:
+        _BCRA_TASAS_EXTRA_CACHE["items"] = encontrados
+        _BCRA_TASAS_EXTRA_CACHE["ts"] = now
+    return encontrados or _BCRA_TASAS_EXTRA_CACHE["items"]
 
 @app.get("/api/salud/fuentes")
 def ver_salud_todas_las_fuentes():
