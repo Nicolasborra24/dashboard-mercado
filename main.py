@@ -2420,6 +2420,42 @@ CURVAS_FALLBACK_META = {
     ]
 }
 
+
+_BCRA_CER_CACHE = {"ts": 0.0, "valor": None}
+_BCRA_CER_LOCK = threading.Lock()
+
+def _obtener_cer_vivo() -> float:
+    now = time.time()
+    if _BCRA_CER_CACHE["valor"] and (now - _BCRA_CER_CACHE["ts"]) < 21600.0:
+        return _BCRA_CER_CACHE["valor"]
+    if _BCRA_CER_LOCK.acquire(blocking=False):
+        try:
+            r = GLOBAL_HTTP_SESSION.get(
+                "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/30?limit=1",
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=3.5,
+                verify=False,
+            )
+            if r.status_code == 200:
+                res = r.json().get("results") or []
+                det = (res[0].get("detalle") or []) if res else []
+                if det and det[0].get("valor") is not None:
+                    v = float(det[0]["valor"])
+                    if v > 100.0:
+                        _BCRA_CER_CACHE["valor"] = v
+                        _BCRA_CER_CACHE["ts"] = time.time()
+                        return v
+        except Exception:
+            _BCRA_CER_CACHE["ts"] = time.time() - 20000.0
+        finally:
+            _BCRA_CER_LOCK.release()
+    if _BCRA_CER_CACHE["valor"]:
+        return _BCRA_CER_CACHE["valor"]
+    for it in CACHE_VARIABLES.get("inflacion_y_ajuste", []):
+        if it.get("variable") == "INDICE_CER" and it.get("valor"):
+            return float(it["valor"])
+    return 685.40
+
 def _resolver_tir_md(cfs, px: float, hoy, vr: float = 100.0) -> tuple:
     if not cfs or not px or px <= 0:
         return 10.0, 80.0, 1.5
@@ -2754,25 +2790,45 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
             })
 
     elif clave == "cer":
+        from datetime import timezone, timedelta
+        hoy_ar = datetime.now(timezone(timedelta(hours=-3))).date()
+        dias_settle = 3 if hoy_ar.weekday() == 4 else (2 if hoy_ar.weekday() == 5 else 1)
+        fecha_liq = hoy_ar + timedelta(days=dias_settle)
+        cer_vivo = _obtener_cer_vivo()
+        cer_base_ref = 685.40
+        factor_cer = (cer_vivo / cer_base_ref) if (cer_vivo > 100 and cer_base_ref > 0) else 1.0
+
         for tk, vto, px_ref, tir_ref, par_ref, md_ref in CURVAS_FALLBACK_META["cer"]:
             info = rava_map.get(tk)
             if not info:
                 continue
-            px = _normalizar_escala_100vn(info["precio"], px_ref)
-            dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - hoy).days)
+            vto_dt = datetime.strptime(vto, "%Y-%m-%d").date()
+            dias = max(1, (vto_dt - fecha_liq).days)
+            px = _normalizar_escala_100vn(info["precio"], px_ref * factor_cer)
             vd = info["var"] or 0.0
-            ratio_px = (px / px_ref) if px_ref > 0 else 1.0
-            delta_tir = -(ratio_px - 1.0) * 100.0 / max(md_ref, 0.25)
-            tir_calc = round(max(-15.0, min(35.0, tir_ref + delta_tir)), 2)
+
+            vt_ref = (px_ref / (par_ref / 100.0)) if par_ref > 0 else px_ref
+            vt_hoy = vt_ref * factor_cer
+
+            if tk.startswith("TZX") or tk.startswith("X"):
+                tir_calc, par_calc, md_calc = _resolver_tir_md([(vto_dt, vt_hoy)], px, fecha_liq, vt_hoy)
+                tir_calc = round(max(-20.0, min(40.0, tir_calc)), 2)
+            else:
+                par_calc = round((px / vt_hoy) * 100.0, 2) if vt_hoy > 0 else par_ref
+                ratio_par = (par_calc / par_ref) if par_ref > 0 else 1.0
+                delta_tir = -(ratio_par - 1.0) * 100.0 / max(md_ref, 0.25)
+                tir_calc = round(max(-20.0, min(40.0, tir_ref + delta_tir)), 2)
+                md_calc = round(md_ref, 2)
+
             tir = info["tir"] if info["tir"] is not None else tir_calc
+            par = info["paridad"] if info["paridad"] is not None else par_calc
             tem = round(((1.0 + tir / 100.0) ** (1.0 / 12.0) - 1.0) * 100.0, 2)
             tna = round(((1.0 + tir / 100.0) ** 0.5 - 1.0) * 200.0, 2)
-            par = info["paridad"] if info["paridad"] is not None else round(par_ref * ratio_px, 2)
             filas.append({
                 "Ticker": tk, "Vencimiento": vto, "Dias": dias,
                 "Precio": round(px, 2), "Variacion": f"+{vd:.2f}%" if vd > 0 else f"{vd:.2f}%",
                 "TIR": f"{tir:.2f}%", "TEM": f"{tem:.2f}%", "TNA": f"{tna:.2f}%",
-                "Paridad": f"{par:.2f}%", "MD": round(md_ref, 2)
+                "Paridad": f"{par:.2f}%", "MD": round(md_calc, 2)
             })
 
     elif clave == "tamar":
