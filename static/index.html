@@ -2472,6 +2472,7 @@
       else if (window.usaFiltroActivo === "esta_semana") { dIni = semActual.desde; dFin = semActual.hasta; }
       else if (window.usaFiltroActivo === "proxima_semana") { dIni = semProxima.desde; dFin = semProxima.hasta; }
       else if (window.usaFiltroActivo === "custom") { dIni = window.usaCustomDesde || semActual.desde; dFin = window.usaCustomHasta || semProxima.hasta; }
+      else if (window.usaFiltroActivo === "todos") { dIni = "0000-01-01"; dFin = "9999-12-31"; }
 
       const eventos = window.CALENDARIO_USA_DATA.filter(ev => ev.fecha >= dIni && ev.fecha <= dFin && Number(ev.importancia) === 3);
       const porFecha = {};
@@ -2483,6 +2484,7 @@
       const ahoraStr = new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
 
       const botonesFiltro = [
+        ["todos", "Todos"],
         ["ayer", "Ayer"],
         ["hoy", "Hoy"],
         ["manana", "Mañana"],
