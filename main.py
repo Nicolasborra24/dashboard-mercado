@@ -2760,8 +2760,9 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
             dias = max(1, (datetime.strptime(vto, "%Y-%m-%d").date() - hoy).days)
             vd = info["var"] or 0.0
             tir_calc, par_calc, md_calc = _calcular_metricas_soberano_usd(tk_base, px_usd_ref, hoy)
-            tir = info["tir"] if info["tir"] is not None else tir_calc
-            par = info["paridad"] if info["paridad"] is not None else par_calc
+            rava_direct = (_RAVA_BONOS_API_CACHE.get("map") or {}).get(tk) or {}
+            tir = rava_direct["tir"] if rava_direct.get("tir") is not None else (info["tir"] if info["tir"] is not None else tir_calc)
+            par = rava_direct["paridad"] if rava_direct.get("paridad") is not None else (info["paridad"] if info["paridad"] is not None else par_calc)
             filas.append({
                 "Ticker": tk, "Ley": ley, "Vencimiento": vto, "Dias": dias,
                 "Precio": round(px, 2), "Variacion": f"+{vd:.2f}%" if vd > 0 else f"{vd:.2f}%",
