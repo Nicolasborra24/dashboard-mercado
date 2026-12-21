@@ -8,47 +8,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Monitor Maestro De Mercado</title>
   <script src="https://cdn.tailwindcss.com">
-    window.abrirModalSaludFuentes = function() {
-      const m = document.getElementById("modal-salud-fuentes");
-      if (!m) return;
-      m.classList.remove("hidden");
-      window.cargarSaludFuentes();
-    };
-    window.cerrarModalSaludFuentes = function() {
-      const m = document.getElementById("modal-salud-fuentes");
-      if (m) m.classList.add("hidden");
-    };
-    window.cargarSaludFuentes = async function() {
-      const lista = document.getElementById("salud-fuentes-lista");
-      const resEl = document.getElementById("salud-fuentes-resumen");
-      if (!lista) return;
-      lista.innerHTML = '<div class="col-span-full py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Auditando fuentes...</div>';
-      const data = await fetchJsonSeguro("/api/salud/fuentes?t=" + Date.now());
-      if (!data || !Array.isArray(data.fuentes)) {
-        lista.innerHTML = '<div class="col-span-full py-8 text-center text-rose-400">No se pudo consultar /api/salud/fuentes</div>';
-        return;
-      }
-      const r = data.resumen || {};
-      if (resEl) {
-        resEl.textContent = `OK: ${r.ok || 0} • Degradado: ${r.degradado || 0} • Error: ${r.error || 0} • Act. ${data.ultima_actualizacion || "--:--"}`;
-      }
-      lista.innerHTML = data.fuentes.map(f => {
-        const cls = f.estado === "OK"
-          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/35"
-          : (f.estado === "DEGRADADO" ? "bg-amber-500/15 text-amber-300 border-amber-500/35" : "bg-rose-500/15 text-rose-300 border-rose-500/35");
-        return `
-          <div class="rounded-xl border border-slate-800/60 bg-slate-950/60 p-3 flex flex-col justify-between gap-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-white font-sans font-bold text-xs truncate">${f.nombre}</span>
-              <span class="px-2 py-0.5 rounded-full border text-[9px] font-bold shrink-0 ${cls}">${f.estado}</span>
-            </div>
-            <div class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
-              <span class="truncate">${f.detalle || "-"}</span>
-              <span class="text-slate-500 shrink-0">${f.grupo || ""}</span>
-            </div>
-          </div>`;
-      }).join("");
-    };
 
   </script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -4720,6 +4679,48 @@
         ejecutarCicloSecundario();
       }
     });
+      window.abrirModalSaludFuentes = function() {
+      const m = document.getElementById("modal-salud-fuentes");
+      if (!m) return;
+      m.classList.remove("hidden");
+      window.cargarSaludFuentes();
+    };
+    window.cerrarModalSaludFuentes = function() {
+      const m = document.getElementById("modal-salud-fuentes");
+      if (m) m.classList.add("hidden");
+    };
+    window.cargarSaludFuentes = async function() {
+      const lista = document.getElementById("salud-fuentes-lista");
+      const resEl = document.getElementById("salud-fuentes-resumen");
+      if (!lista) return;
+      lista.innerHTML = '<div class="col-span-full py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Auditando fuentes...</div>';
+      const data = await fetchJsonSeguro("/api/salud/fuentes?t=" + Date.now());
+      if (!data || !Array.isArray(data.fuentes)) {
+        lista.innerHTML = '<div class="col-span-full py-8 text-center text-rose-400">No se pudo consultar /api/salud/fuentes</div>';
+        return;
+      }
+      const r = data.resumen || {};
+      if (resEl) {
+        resEl.textContent = `OK: ${r.ok || 0} • Degradado: ${r.degradado || 0} • Error: ${r.error || 0} • Act. ${data.ultima_actualizacion || "--:--"}`;
+      }
+      lista.innerHTML = data.fuentes.map(f => {
+        const cls = f.estado === "OK"
+          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/35"
+          : (f.estado === "DEGRADADO" ? "bg-amber-500/15 text-amber-300 border-amber-500/35" : "bg-rose-500/15 text-rose-300 border-rose-500/35");
+        return `
+          <div class="rounded-xl border border-slate-800/60 bg-slate-950/60 p-3 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-white font-sans font-bold text-xs truncate">${f.nombre}</span>
+              <span class="px-2 py-0.5 rounded-full border text-[9px] font-bold shrink-0 ${cls}">${f.estado}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+              <span class="truncate">${f.detalle || "-"}</span>
+              <span class="text-slate-500 shrink-0">${f.grupo || ""}</span>
+            </div>
+          </div>`;
+      }).join("");
+    };
+
   </script>
 
   <div id="modal-salud-fuentes" class="hidden fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) window.cerrarModalSaludFuentes()">
