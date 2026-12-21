@@ -4139,6 +4139,47 @@ def ver_sectores_finviz():
     with CACHE_LOCK:
         return CACHE_FINVIZ_SECTORES
 
+
+@app.get("/api/bonos/debug-rava")
+def debug_rava_bonos():
+    """Audita en vivo si Railway recibe la API oficial de Rava (curvas y bonos)."""
+    hdrs = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Referer": "https://mercado.rava.com/bonos?tema=claro",
+        "Origin": "https://mercado.rava.com",
+        "Accept": "application/json, text/plain, */*",
+    }
+    reporte = {"curvas_api": {}, "bonos_api": {}, "cache_rava_total": len(_RAVA_BONOS_API_CACHE.get("map") or {}), "cer_en_dashboard": None}
+
+    try:
+        rc = GLOBAL_HTTP_SESSION.get("https://mercado.rava.com/api/prices/curvas", headers=hdrs, timeout=6.0)
+        reporte["curvas_api"]["status"] = rc.status_code
+        reporte["curvas_api"]["len"] = len(rc.text)
+        if rc.status_code == 200:
+            s = rc.text
+            i = s.find("TZXD7")
+            reporte["curvas_api"]["tzxd7_raw"] = s[max(0, i-20):i+240] if i != -1 else "NO_ENCONTRADO"
+    except Exception as e:
+        reporte["curvas_api"]["error"] = str(e)
+
+    try:
+        rb = GLOBAL_HTTP_SESSION.get("https://mercado.rava.com/api/prices/bonos", headers=hdrs, timeout=6.0)
+        reporte["bonos_api"]["status"] = rb.status_code
+        reporte["bonos_api"]["len"] = len(rb.text)
+        if rb.status_code == 200:
+            datos = rb.json().get("datos") or []
+            reporte["bonos_api"]["total"] = len(datos)
+            tz = [x for x in datos if str(x.get("especie", "")).upper() == "TZXD7"]
+            reporte["bonos_api"]["tzxd7"] = tz[:1]
+    except Exception as e:
+        reporte["bonos_api"]["error"] = str(e)
+
+    cer_tab = (CACHE_CURVAS_SJB.get("cer") or {}).get("tabla") or []
+    tz_dash = [x for x in cer_tab if x.get("Ticker") == "TZXD7"]
+    reporte["cer_en_dashboard"] = tz_dash[:1]
+    reporte["rava_map_tzxd7"] = (_RAVA_BONOS_API_CACHE.get("map") or {}).get("TZXD7")
+    return reporte
+
 @app.get("/api/bonos/curvas-sjb")
 def ver_curvas_sjb():
     with CACHE_LOCK:
