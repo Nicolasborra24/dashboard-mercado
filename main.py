@@ -3754,7 +3754,7 @@ def extraer_calendario_usa(forzar: bool = False) -> List[Dict[str, Any]]:
 
         # Fuente 1 (Principal): FXStreet Calendar API en español (datos en vivo + isBetterThanExpected)
         try:
-            url_fxs = f"https://calendar-api.fxstreet.com/es/api/v1/eventDates/{d_desde}/{d_hasta}?volatilities=HIGH&countries=US&rows=300"
+            url_fxs = f"https://calendar-api.fxstreet.com/es/api/v1/eventDates/{d_desde}/{d_hasta}?volatilities=HIGH,MEDIUM&countries=US&rows=300"
             r_fxs = GLOBAL_HTTP_SESSION.get(
                 url_fxs,
                 headers={**hdrs_std, "Origin": "https://www.fxstreet.es", "Referer": "https://www.fxstreet.es/calendario-economico"},
@@ -3843,7 +3843,7 @@ def extraer_calendario_usa(forzar: bool = False) -> List[Dict[str, Any]]:
                         nom = TRADUCCIONES_EVENTOS_USA.get(nom_raw, nom_raw)
                         imp_tv = int(ev.get("importance") or 0)
                         imp = 3 if imp_tv >= 1 else (2 if imp_tv == 0 else 1)
-                        if imp != 3:
+                        if imp < 2:
                             continue
                         un = str(ev.get("unit") or "")
                         scale = str(ev.get("scale") or "")

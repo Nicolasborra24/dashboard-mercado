@@ -2474,7 +2474,7 @@
       else if (window.usaFiltroActivo === "custom") { dIni = window.usaCustomDesde || semActual.desde; dFin = window.usaCustomHasta || semProxima.hasta; }
       else if (window.usaFiltroActivo === "todos") { dIni = "0000-01-01"; dFin = "9999-12-31"; }
 
-      const eventos = window.CALENDARIO_USA_DATA.filter(ev => ev.fecha >= dIni && ev.fecha <= dFin && Number(ev.importancia) === 3);
+      const eventos = window.CALENDARIO_USA_DATA.filter(ev => ev.fecha >= dIni && ev.fecha <= dFin && Number(ev.importancia) >= 2);
       const porFecha = {};
       eventos.forEach(ev => {
         if (!porFecha[ev.fecha]) porFecha[ev.fecha] = [];
@@ -2638,7 +2638,7 @@
                   <i class="fa-solid fa-flag-usa text-blue-400 text-xs"></i>
                   <span>Estados Unidos</span>
                 </span>
-                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-blue-300">${window.CALENDARIO_USA_DATA.filter(e => Number(e.importancia) === 3).length}</span>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-blue-300">${window.CALENDARIO_USA_DATA.filter(e => Number(e.importancia) >= 2).length}</span>
               </button>
               </div>
             </aside>
