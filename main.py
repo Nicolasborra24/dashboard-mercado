@@ -2590,6 +2590,48 @@ def _normalizar_escala_100vn(px: float, ref_100vn: float) -> float:
         return round(px / 100.0, 4)
     return px
 
+
+_RAVA_BONOS_API_CACHE = {"ts": 0.0, "map": {}}
+
+def _obtener_mapa_rava_api() -> Dict[str, Dict[str, Any]]:
+    now_ts = time.time()
+    if _RAVA_BONOS_API_CACHE["map"] and (now_ts - _RAVA_BONOS_API_CACHE["ts"]) < 15.0:
+        return _RAVA_BONOS_API_CACHE["map"]
+    hdrs = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+        "Referer": "https://mercado.rava.com/bonos?tema=claro",
+        "Accept": "application/json",
+    }
+    mapa: Dict[str, Dict[str, Any]] = {}
+    try:
+        r = GLOBAL_HTTP_SESSION.get("https://mercado.rava.com/api/prices/bonos", headers=hdrs, timeout=5.0)
+        if r.status_code == 200:
+            datos = r.json().get("datos") or []
+            for it in datos:
+                sim = str(it.get("especie") or "").upper().strip()
+                if not sim:
+                    continue
+                px = _parse_float_limpio(it.get("precio"))
+                tir_raw = _parse_float_limpio(it.get("tir"))
+                par_raw = _parse_float_limpio(it.get("paridad"))
+                dm_raw = _parse_float_limpio(it.get("dm"))
+                # Rava /api/prices/bonos devuelve tir y paridad en decimal (ej: 0.10199 -> 10.20%)
+                tir_pct = round(tir_raw * 100.0, 2) if (tir_raw is not None and -1.5 <= tir_raw <= 3.0) else (round(tir_raw, 2) if tir_raw is not None else None)
+                par_pct = round(par_raw * 100.0, 2) if (par_raw is not None and 0.01 <= par_raw <= 3.0) else (round(par_raw, 2) if par_raw is not None else None)
+                if px and px > 0.01:
+                    mapa[sim] = {
+                        "precio": round(px, 2),
+                        "tir": tir_pct,
+                        "paridad": par_pct,
+                        "md": round(dm_raw, 2) if dm_raw is not None else None,
+                    }
+    except Exception:
+        pass
+    if mapa:
+        _RAVA_BONOS_API_CACHE["ts"] = now_ts
+        _RAVA_BONOS_API_CACHE["map"] = mapa
+    return mapa
+
 def _obtener_mapa_mercado_vivo() -> Dict[str, Dict[str, Any]]:
     now_ts = time.time()
     if _DATA912_CACHE["map"] and (now_ts - _DATA912_CACHE["ts"]) < 20.0:
@@ -2598,6 +2640,17 @@ def _obtener_mapa_mercado_vivo() -> Dict[str, Dict[str, Any]]:
     ts_ms = int(now_ts * 1000)
     hdrs = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
     mkt_map: Dict[str, Dict[str, Any]] = {}
+
+    # 0. API oficial de Rava (mercado.rava.com/api/prices/bonos) con TIR, Paridad y DM exactos
+    rava_api = _obtener_mapa_rava_api()
+    for sim_r, d_r in rava_api.items():
+        mkt_map[sim_r] = {
+            "precio": d_r["precio"],
+            "var": 0.0,
+            "tir": d_r["tir"],
+            "paridad": d_r["paridad"],
+            "md": d_r["md"],
+        }
 
     # 1. Precios y variaciones en tiempo real desde Data912
     for ep in ("https://data912.com/live/arg_bonds", "https://data912.com/live/arg_notes"):
@@ -2825,7 +2878,7 @@ def _fetch_curva_rava_respaldo(clave: str) -> Optional[Dict[str, Any]]:
                 "Ticker": tk, "Vencimiento": vto, "Dias": dias,
                 "Precio": round(px, 2), "Variacion": f"+{vd:.2f}%" if vd > 0 else f"{vd:.2f}%",
                 "TIR": f"{tir:.2f}%", "TEM": f"{tem:.2f}%", "TNA": f"{tna:.2f}%",
-                "Paridad": f"{par:.2f}%", "MD": round(md_calc, 2)
+                "Paridad": f"{par:.2f}%", "MD": round(info["md"] if info.get("md") is not None else md_calc, 2)
             })
 
     elif clave == "tamar":
