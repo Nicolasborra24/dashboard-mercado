@@ -353,7 +353,9 @@
     };
 
     window.INDICES_ESTATICOS_BASE = [
-      { variable: "TASA_CALL", descripcion: "TASA CALL INTERBANCARIA EN PESOS", categoria: "tasas_y_monetario", subcategoria: "tasas", valor_formateado: "21,66% TNA", variacion: "0,0%", valor: 21.66, fecha: "En vivo" },
+      { variable: "BAIBAR", descripcion: "TASA BAIBAR (TNA)", categoria: "tasas_y_monetario", subcategoria: "tasas", valor_formateado: "-", variacion: "TNA", valor: null, fecha: "BCRA Oficial" },
+      { variable: "PRESTAMOS_PERSONALES", descripcion: "Préstamos Personales (TNA)", categoria: "tasas_y_monetario", subcategoria: "tasas", valor_formateado: "-", variacion: "TNA", valor: null, fecha: "BCRA Oficial" },
+      { variable: "ADELANTOS_CC", descripcion: "Adelantos en Cta. Cte. (TNA)", categoria: "tasas_y_monetario", subcategoria: "tasas", valor_formateado: "-", variacion: "TNA", valor: null, fecha: "BCRA Oficial" },
       { variable: "TASA_TAMAR", descripcion: "TASA REFERENCIA TAMAR (TEA 27,51%)", categoria: "tasas_y_monetario", valor_formateado: "24,56% TNA", variacion: "-0,19 pp", valor: 24.5625, fecha: "BCRA • 04/12/2026" },
       { variable: "TASA_BADLAR", descripcion: "TASA BADLAR (TEA 24,42%)", categoria: "tasas_y_monetario", valor_formateado: "22,06% TNA", variacion: "-1,50 pp", valor: 22.0625, fecha: "BCRA • 04/12/2026" },
       { variable: "DOLAR_OFICIAL", descripcion: "DÓLAR OFICIAL", categoria: "dolar_y_cambiario", compra: 1520.00, venta: 1570.00, valor_formateado: "$1.570,00", variacion: "0,00%", valor: 1570.00, fecha: "En vivo" },
@@ -488,7 +490,7 @@
     window.BLOQUES_HOME = [
       { id: "mercados_divisas", titulo: "MERCADOS & DIVISAS", estiloBarra: "section-bar-cyan", estiloFlare: "glow-flare-cyan", iconoIzq: "fa-solid fa-chart-line text-cyan-300", badgeBg: "bg-cyan-500/20 border-cyan-500/30 text-cyan-300", iconoDer: "fa-solid fa-globe text-cyan-400/80", variables: ["MONEDA_DXY", "CRIPTO_BTC", "DOLAR_OFICIAL", "DOLAR_MEP", "DOLAR_CCL", "INFLACION_MENSUAL"] },
       { id: "riesgo_indices", titulo: "RIESGO & ÍNDICES GLOBALES", estiloBarra: "section-bar-purple", estiloFlare: "glow-flare-purple", iconoIzq: "fa-solid fa-shield-halved text-purple-300", badgeBg: "bg-purple-500/20 border-purple-400/40 text-purple-300", iconoDer: "fa-solid fa-chart-simple text-purple-400/80", variables: ["MERVAL_ARS", "MERVAL_USD", "RIESGO_PAIS", "INDICE_VIX", "INDICE_NASDAQ", "INDICE_SP500"] },
-      { id: "tasas_monetario", titulo: "TASAS & MONETARIO", estiloBarra: "section-bar-cyan", estiloFlare: "glow-flare-cyan", iconoIzq: "fa-solid fa-landmark text-sky-300", badgeBg: "bg-sky-500/20 border-sky-400/40 text-sky-300", iconoDer: "fa-solid fa-percent text-sky-400/80", variables: ["RESERVAS_USD", "TASA_CALL", "TASA_PLAZO_FIJO"] },
+      { id: "tasas_monetario", titulo: "TASAS & MONETARIO", estiloBarra: "section-bar-cyan", estiloFlare: "glow-flare-cyan", iconoIzq: "fa-solid fa-landmark text-sky-300", badgeBg: "bg-sky-500/20 border-sky-400/40 text-sky-300", iconoDer: "fa-solid fa-percent text-sky-400/80", variables: ["RESERVAS_USD", "BAIBAR", "TASA_PLAZO_FIJO"] },
       { id: "commodities_energia", titulo: "COMMODITIES & ENERGÍA", estiloBarra: "section-bar-amber", estiloFlare: "glow-flare-amber", iconoIzq: "fa-solid fa-coins text-amber-300", badgeBg: "bg-amber-500/20 border-amber-500/25 text-amber-300", iconoDer: "fa-solid fa-wheat-awn text-amber-400/80", variables: ["AGRO_SOJA", "METALES_XAU", "PETROLEO_WTI"] }
     ];
 
