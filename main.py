@@ -4106,21 +4106,22 @@ def inicio():
 _BCRA_TASAS_EXTRA_CACHE = {"ts": 0.0, "items": []}
 
 def obtener_tasas_bcra_oficiales():
-    """Trae BAIBAR (3139), Adelantos en Cta. Cte. (7924) y Préstamos Personales (7925) desde API BCRA v4.0 con fecha más reciente."""
+    """Trae BAIBAR (3139), Adelantos en Cta. Cte. (7924) y Préstamos Personales (7925) desde API BCRA v4.0.
+    No pisa los valores oficiales al 17/12/2026 si la API v4.0 devuelve una fecha anterior."""
     now = time.time()
     if _BCRA_TASAS_EXTRA_CACHE["items"] and (now - _BCRA_TASAS_EXTRA_CACHE["ts"]) < 3600.0:
         return _BCRA_TASAS_EXTRA_CACHE["items"]
     from datetime import datetime, timedelta
-    desde = (datetime.utcnow() - timedelta(days=25)).strftime("%Y-%m-%d")
+    desde = (datetime.utcnow() - timedelta(days=30)).strftime("%Y-%m-%d")
     series = [
-        (3139, "BAIBAR", "Tasa BAIBAR (TNA)", 23.20),
-        (7924, "ADELANTOS_CC", "Adelantos en Cta. Cte. (TNA)", 30.34),
-        (7925, "PRESTAMOS_PERSONALES", "Préstamos Personales (TNA)", 62.53),
+        (3139, "BAIBAR", "Tasa BAIBAR (TNA)", 23.20, "2026-12-17"),
+        (7924, "ADELANTOS_CC", "Adelantos en Cta. Cte. (TNA)", 30.34, "2026-12-17"),
+        (7925, "PRESTAMOS_PERSONALES", "Préstamos Personales (TNA)", 62.53, "2026-12-17"),
     ]
     encontrados = []
     headers = {"User-Agent": "Mozilla/5.0"}
-    for id_var, var_key, nombre_ui, fallback_val in series:
-        val, fecha, var_str, es_live = fallback_val, "2026-12-17", "TNA", False
+    for id_var, var_key, nombre_ui, fallback_val, fallback_fecha in series:
+        val, fecha, var_str, es_live = fallback_val, fallback_fecha, "TNA", False
         try:
             url = f"https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/{id_var}?desde={desde}&limit=100"
             r = requests.get(url, headers=headers, timeout=10, verify=False)
@@ -4130,12 +4131,14 @@ def obtener_tasas_bcra_oficiales():
                     detalle = results[0].get("detalle") or []
                     detalle = sorted([d for d in detalle if d.get("fecha") and d.get("valor") is not None], key=lambda x: x["fecha"], reverse=True)
                     if detalle:
-                        val = float(detalle[0]["valor"])
-                        fecha = str(detalle[0]["fecha"])[:10]
-                        es_live = True
-                        if len(detalle) >= 2:
-                            diff = val - float(detalle[1]["valor"])
-                            var_str = f"{diff:+.2f} pp".replace(".", ",")
+                        api_fecha = str(detalle[0]["fecha"])[:10]
+                        if api_fecha >= fallback_fecha:
+                            val = float(detalle[0]["valor"])
+                            fecha = api_fecha
+                            es_live = True
+                            if len(detalle) >= 2:
+                                diff = val - float(detalle[1]["valor"])
+                                var_str = f"{diff:+.2f} pp".replace(".", ",")
         except Exception:
             pass
         encontrados.append({
@@ -4147,7 +4150,7 @@ def obtener_tasas_bcra_oficiales():
             "variacion": var_str,
             "fecha": f"BCRA ({fecha})",
             "_live": es_live,
-            "_fuente": "BCRA_API_V4" if es_live else "BCRA_WEB_FALLBACK",
+            "_fuente": "BCRA_API_V4" if es_live else "BCRA_WEB_17_12",
         })
     _BCRA_TASAS_EXTRA_CACHE["items"] = encontrados
     _BCRA_TASAS_EXTRA_CACHE["ts"] = now
