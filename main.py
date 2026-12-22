@@ -1810,15 +1810,15 @@ def obtener_datos_tasas_sjb() -> List[Dict[str, Any]]:
     return list(CACHE_TASAS_PERSISTENTE.values())
 
 BASE_DOLARITO_EXACTA: Dict[str, Dict[str, Any]] = {
-    "DOLAR_OFICIAL": {"compra": 1540.00, "venta": 1590.00, "variacion": "+0,30%", "var_anio": "+7,4%", "fecha": "En vivo"},
-    "DOLAR_BLUE": {"compra": 1555.00, "venta": 1575.00, "variacion": "0,00%", "var_anio": "+6,8%", "fecha": "En vivo"},
-    "DOLAR_TARJETA": {"compra": None, "venta": 2067.00, "variacion": "+0,30%", "var_anio": "+7,4%", "fecha": "En vivo"},
-    "DOLAR_NETFLIX": {"compra": None, "venta": 2400.90, "variacion": "+0,30%", "var_anio": "+7,4%", "fecha": "En vivo"},
-    "DOLAR_MEP": {"compra": None, "venta": 1652.69, "variacion": "+0,50%", "var_anio": "+11,6%", "fecha": "AL30 / AL30D"},
-    "DOLAR_CCL": {"compra": None, "venta": 1749.47, "variacion": "+0,30%", "var_anio": "+14,7%", "fecha": "AL30 / AL30C"},
-    "DOLAR_CRIPTO": {"compra": 1775.00, "venta": 1779.98, "variacion": "+1,10%", "var_anio": "+15,4%", "fecha": "En vivo"},
-    "DOLAR_A3500": {"compra": 1565.00, "venta": 1565.00, "variacion": "0,00%", "var_anio": "+7,4%", "fecha": "En vivo"},
-    "DOLAR_FUTURO": {"compra": 1580.00, "venta": 1582.50, "variacion": "0,00%", "var_anio": "+8,2%", "fecha": "En vivo"}
+    "DOLAR_OFICIAL": {"compra": 1605.00, "venta": 1655.00, "variacion": "0,00%", "var_anio": "+7,4%", "fecha": "En vivo"},
+    "DOLAR_BLUE": {"compra": 1685.00, "venta": 1705.00, "variacion": "0,00%", "var_anio": "+6,8%", "fecha": "En vivo"},
+    "DOLAR_TARJETA": {"compra": None, "venta": 2151.50, "variacion": "0,00%", "var_anio": "+7,4%", "fecha": "En vivo"},
+    "DOLAR_NETFLIX": {"compra": None, "venta": 2499.05, "variacion": "0,00%", "var_anio": "+7,4%", "fecha": "En vivo"},
+    "DOLAR_MEP": {"compra": None, "venta": 1665.80, "variacion": "0,00%", "var_anio": "+11,6%", "fecha": "AL30 / AL30D"},
+    "DOLAR_CCL": {"compra": None, "venta": 1757.40, "variacion": "0,00%", "var_anio": "+14,7%", "fecha": "AL30 / AL30C"},
+    "DOLAR_CRIPTO": {"compra": 1753.55, "venta": 1756.98, "variacion": "0,00%", "var_anio": "+15,4%", "fecha": "En vivo"},
+    "DOLAR_A3500": {"compra": 1618.00, "venta": 1627.00, "variacion": "0,00%", "var_anio": "+7,4%", "fecha": "En vivo"},
+    "DOLAR_FUTURO": {"compra": 1625.00, "venta": 1627.50, "variacion": "0,00%", "var_anio": "+8,2%", "fecha": "En vivo"}
 }
 
 def _fmt_var_dolar(val_raw: Any, default_str: str = "0,00%") -> str:
@@ -2082,9 +2082,37 @@ def _obtener_puntas_dolarito_interno() -> Dict[str, Dict[str, Any]]:
                         "compra": round(c_da, 2) if (c_da and c_da > 900) else round(v_da, 2),
                         "venta": round(v_da, 2),
                         "variacion": res["DOLAR_A3500"].get("variacion", "0,00%"),
+                        "var_anio": res["DOLAR_A3500"].get("var_anio", "+7,4%"),
                         "fecha": hora_vivo
                     }
                     BASE_DOLARITO_EXACTA["DOLAR_A3500"] = dict(res["DOLAR_A3500"])
+                elif casa == "bolsa" and "DOLAR_MEP" not in datos_rava:
+                    res["DOLAR_MEP"] = {
+                        "compra": None,
+                        "venta": round(v_da, 2),
+                        "variacion": res["DOLAR_MEP"].get("variacion", "0,00%"),
+                        "var_anio": res["DOLAR_MEP"].get("var_anio", "+11,6%"),
+                        "fecha": "AL30 / AL30D"
+                    }
+                    BASE_DOLARITO_EXACTA["DOLAR_MEP"] = dict(res["DOLAR_MEP"])
+                elif casa == "contadoconliqui" and "DOLAR_CCL" not in datos_rava:
+                    res["DOLAR_CCL"] = {
+                        "compra": None,
+                        "venta": round(v_da, 2),
+                        "variacion": res["DOLAR_CCL"].get("variacion", "0,00%"),
+                        "var_anio": res["DOLAR_CCL"].get("var_anio", "+14,7%"),
+                        "fecha": "AL30 / AL30C"
+                    }
+                    BASE_DOLARITO_EXACTA["DOLAR_CCL"] = dict(res["DOLAR_CCL"])
+                elif casa == "cripto" and "DOLAR_CRIPTO" not in datos_rava:
+                    res["DOLAR_CRIPTO"] = {
+                        "compra": round(c_da, 2) if (c_da and c_da > 900) else round(v_da, 2),
+                        "venta": round(v_da, 2),
+                        "variacion": res["DOLAR_CRIPTO"].get("variacion", "0,00%"),
+                        "var_anio": res["DOLAR_CRIPTO"].get("var_anio", "+15,4%"),
+                        "fecha": hora_vivo
+                    }
+                    BASE_DOLARITO_EXACTA["DOLAR_CRIPTO"] = dict(res["DOLAR_CRIPTO"])
     except Exception:
         pass
 

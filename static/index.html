@@ -1368,24 +1368,36 @@
       const mepCalc = calcImpl("AL30", "AL30D") || calcImpl("GD30", "GD30D") || ravaDir["DOLAR_MEP"];
       if (mepCalc && mepCalc.venta) {
         const vN = !isNaN(mepCalc.varNum) ? mepCalc.varNum : (ravaDir["DOLAR_MEP"] ? ravaDir["DOLAR_MEP"].varNum : NaN);
-        const vStr = !isNaN(vN) ? (vN > 0 ? `+${vN.toFixed(2).replace(".", ",")}%` : `${vN.toFixed(2).replace(".", ",")}%`) : (window.PUNTAS_DOLAR_VIVO.DOLAR_MEP.variacion || "0,00%");
+        const vStr = !isNaN(vN) ? (vN > 0 ? `+${vN.toFixed(2).replace(".", ",")}%` : `${vN.toFixed(2).replace(".", ",")}%`) : (window.PUNTAS_DOLAR_VIVO.DOLAR_MEP?.variacion || "0,00%");
         window.registrarCambioPrecioDolar("DOLAR_MEP", null, mepCalc.venta, vStr, "AL30 / AL30D");
       }
 
       const cclCalc = calcImpl("AL30", "AL30C") || calcImpl("GD30", "GD30C") || ravaDir["DOLAR_CCL"];
       if (cclCalc && cclCalc.venta) {
         const vN = !isNaN(cclCalc.varNum) ? cclCalc.varNum : (ravaDir["DOLAR_CCL"] ? ravaDir["DOLAR_CCL"].varNum : NaN);
-        const vStr = !isNaN(vN) ? (vN > 0 ? `+${vN.toFixed(2).replace(".", ",")}%` : `${vN.toFixed(2).replace(".", ",")}%`) : (window.PUNTAS_DOLAR_VIVO.DOLAR_CCL.variacion || "0,00%");
+        const vStr = !isNaN(vN) ? (vN > 0 ? `+${vN.toFixed(2).replace(".", ",")}%` : `${vN.toFixed(2).replace(".", ",")}%`) : (window.PUNTAS_DOLAR_VIVO.DOLAR_CCL?.variacion || "0,00%");
         window.registrarCambioPrecioDolar("DOLAR_CCL", null, cclCalc.venta, vStr, "AL30 / AL30C");
       }
     };
 
+    async function fetchTextoDolarSeguro(url, ms = 3500) {
+      const ctrl = new AbortController();
+      const id = setTimeout(() => ctrl.abort(), ms);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+        return res.ok ? await res.text() : null;
+      } catch (e) {
+        return null;
+      } finally {
+        clearTimeout(id);
+      }
+    }
+
     async function actualizarPuntasDolarEnVivo() {
       const ts = Date.now();
-      const [puntasBack, dBandas, criptoYa, dolarApiVivo] = await Promise.all([
+      const [puntasBack, dBandas, dolarApiVivo] = await Promise.all([
         fetchJsonSeguro("/api/dolar/dolarito?t=" + ts),
         fetchJsonSeguro("/api/dolar/bandas?t=" + ts),
-        fetchJsonSeguro("https://criptoya.com/api/usdt/ars/0.5?t=" + ts),
         fetchJsonSeguro("https://dolarapi.com/v1/dolares?_t=" + ts)
       ]);
 
@@ -1406,61 +1418,32 @@
         });
       }
 
-      // 0. DolarApi directo en vivo para Blue, Oficial y Mayorista A3500
+      // 0. DolarApi directo en vivo (actualiza sin bloquearse por !puntasBack y preserva var_anio)
       if (Array.isArray(dolarApiVivo)) {
         dolarApiVivo.forEach(it => {
           const casa = String(it.casa || "").toLowerCase();
           const c = parseFloat(it.compra), v = parseFloat(it.venta);
           if (isNaN(v) || v < 900 || v > 5000) return;
-          let cod = null;
+          let cod = null, soloVenta = false;
           if (casa === "blue") cod = "DOLAR_BLUE";
-          else if (casa === "oficial" && !puntasBack) cod = "DOLAR_OFICIAL";
-          else if (casa === "mayorista" && !puntasBack) cod = "DOLAR_A3500";
+          else if (casa === "oficial") cod = "DOLAR_OFICIAL";
+          else if (casa === "mayorista") cod = "DOLAR_A3500";
+          else if (casa === "bolsa") { cod = "DOLAR_MEP"; soloVenta = true; }
+          else if (casa === "contadoconliqui") { cod = "DOLAR_CCL"; soloVenta = true; }
+          else if (casa === "cripto") cod = "DOLAR_CRIPTO";
           if (cod) {
             const prev = window.PUNTAS_DOLAR_VIVO[cod] || {};
-            let varFmt = prev.variacion || "0,00%";
-            if (prev.venta && Math.abs(v - prev.venta) >= 0.01) {
-              const pct = ((v - prev.venta) / prev.venta) * 100;
-              varFmt = pct > 0 ? `+${pct.toFixed(2).replace(".", ",")}%` : `${pct.toFixed(2).replace(".", ",")}%`;
-            }
-            const cOk = !isNaN(c) && c > 900 ? c : (cod === "DOLAR_A3500" ? v : prev.compra);
-            window.registrarCambioPrecioDolar(cod, cOk, v, varFmt, new Date().toLocaleTimeString());
+            const cOk = soloVenta ? null : (!isNaN(c) && c > 900 ? c : (cod === "DOLAR_A3500" ? v : prev.compra));
+            const fec = cod === "DOLAR_MEP" ? "AL30 / AL30D" : (cod === "DOLAR_CCL" ? "AL30 / AL30C" : new Date().toLocaleTimeString());
+            window.registrarCambioPrecioDolar(cod, cOk, v, prev.variacion || "0,00%", fec, prev.var_anio || null);
           }
         });
       }
 
-      // 1. Dolarito SOLO para Blue, Oficial, Mayorista, Futuro (MEP y CCL bloqueados en parsearNodoDolaritoCliente)
-      const targetDolarito = "https://api.dolarito.ar/api/frontend/quotations?_t=" + ts;
-      for (const u of [
-        targetDolarito,
-        "https://corsproxy.io/?" + encodeURIComponent(targetDolarito),
-        "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(targetDolarito)
-      ]) {
-        try {
-          const r = await fetch(u, { cache: "no-store" });
-          if (r.ok) {
-            const dj = await r.json();
-            const rec = (o, kP = "") => {
-              if (o && typeof o === "object") {
-                if ("buy" in o || "sell" in o || "compra" in o || "venta" in o || "value" in o) {
-                  window.parsearNodoDolaritoCliente(kP, o);
-                }
-                Object.keys(o).forEach(k => rec(o[k], k));
-              } else if (Array.isArray(o)) {
-                o.forEach(el => rec(el, kP));
-              }
-            };
-            rec(dj);
-            break;
-          }
-        } catch (e) {}
-      }
-
-      // 2. Sincronizar MEP y CCL acumulando Bonos (AL30/AL30D/AL30C) + Panel de Dólares Rava
+      // 1. Contraste Rava en vivo para MEP y CCL con timeout corto (sin proxies colgados)
       const bonosPx = {}, bonosVar = {}, ravaDir = {};
       const urlsRava = [
         "https://www.rava.com/cotizaciones/dolares?_t=" + ts,
-        "https://www.rava.com/cotizaciones/bonos?_t=" + ts,
         "https://www.rava.com/?_t=" + ts
       ];
       for (const targetRava of urlsRava) {
@@ -1468,14 +1451,11 @@
           "https://corsproxy.io/?" + encodeURIComponent(targetRava),
           "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(targetRava)
         ]) {
-          try {
-            const rR = await fetch(uRava, { cache: "no-store" });
-            if (rR.ok) {
-              const txtR = await rR.text();
-              window.extraerDolaresDesdeRavaHTML(txtR, bonosPx, bonosVar, ravaDir);
-              break;
-            }
-          } catch (e) {}
+          const txtR = await fetchTextoDolarSeguro(uRava, 3500);
+          if (txtR) {
+            window.extraerDolaresDesdeRavaHTML(txtR, bonosPx, bonosVar, ravaDir);
+            break;
+          }
         }
         if ((bonosPx["AL30"] && bonosPx["AL30D"] && bonosPx["AL30C"]) || (ravaDir["DOLAR_MEP"] && ravaDir["DOLAR_CCL"])) {
           break;
