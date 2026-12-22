@@ -2623,19 +2623,31 @@ _RAVA_BONOS_API_CACHE = {"ts": 0.0, "map": {}}
 
 def _obtener_mapa_rava_api() -> Dict[str, Dict[str, Any]]:
     now_ts = time.time()
-    if _RAVA_BONOS_API_CACHE["map"] and (now_ts - _RAVA_BONOS_API_CACHE["ts"]) < 15.0:
+    if _RAVA_BONOS_API_CACHE["map"] and (now_ts - _RAVA_BONOS_API_CACHE["ts"]) < 60.0:
         return _RAVA_BONOS_API_CACHE["map"]
     hdrs = {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
         "Referer": "https://mercado.rava.com/bonos?tema=claro",
-        "Accept": "application/json",
+        "Origin": "https://mercado.rava.com",
+        "Accept": "application/json, text/plain, */*",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Site": "same-origin",
     }
+    target = "https://mercado.rava.com/api/prices/bonos"
+    urls = [
+        target,
+        f"https://corsproxy.io/?{quote(target, safe='')}",
+        f"https://api.allorigins.win/raw?url={quote(target, safe='')}",
+    ]
     mapa: Dict[str, Dict[str, Any]] = {}
-    try:
-        r = GLOBAL_HTTP_SESSION.get("https://mercado.rava.com/api/prices/bonos", headers=hdrs, timeout=5.0)
-        if r.status_code == 200:
-            datos = r.json().get("datos") or []
-            for it in datos:
+    for idx_u, u in enumerate(urls):
+        try:
+            r = GLOBAL_HTTP_SESSION.get(u, headers=hdrs, timeout=4.0 if idx_u > 0 else 5.0, verify=False)
+            if r.status_code != 200:
+                continue
+            payload = r.json()
+            datos = payload.get("datos") if isinstance(payload, dict) else []
+            for it in (datos or []):
                 sim = str(it.get("especie") or "").upper().strip()
                 if not sim:
                     continue
@@ -2643,7 +2655,6 @@ def _obtener_mapa_rava_api() -> Dict[str, Dict[str, Any]]:
                 tir_raw = _parse_float_limpio(it.get("tir"))
                 par_raw = _parse_float_limpio(it.get("paridad"))
                 dm_raw = _parse_float_limpio(it.get("dm"))
-                # Rava /api/prices/bonos devuelve tir y paridad en decimal (ej: 0.10199 -> 10.20%)
                 tir_pct = round(tir_raw * 100.0, 2) if (tir_raw is not None and -1.5 <= tir_raw <= 3.0) else (round(tir_raw, 2) if tir_raw is not None else None)
                 par_pct = round(par_raw * 100.0, 2) if (par_raw is not None and 0.01 <= par_raw <= 3.0) else (round(par_raw, 2) if par_raw is not None else None)
                 if px and px > 0.01:
@@ -2653,8 +2664,10 @@ def _obtener_mapa_rava_api() -> Dict[str, Dict[str, Any]]:
                         "paridad": par_pct,
                         "md": round(dm_raw, 2) if dm_raw is not None else None,
                     }
-    except Exception:
-        pass
+            if mapa:
+                break
+        except Exception:
+            continue
     if mapa:
         _RAVA_BONOS_API_CACHE["ts"] = now_ts
         _RAVA_BONOS_API_CACHE["map"] = mapa
