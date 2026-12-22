@@ -576,7 +576,7 @@
         "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(targetRava)
       ]) {
         try {
-          const r = await fetchConTimeout(u, { cache: "no-store" }, 4000);
+          const r = await fetch(u, { cache: "no-store" });
           if (r.ok) {
             const txt = (await r.text()).replace(/&quot;/g, '"');
             const mapM = {};
@@ -1170,17 +1170,7 @@
         </div>`;
     }
 
-        async function fetchConTimeout(url, opts = {}, ms = 4000) {
-      const ctrl = new AbortController();
-      const id = setTimeout(() => ctrl.abort(), ms);
-      try {
-        return await fetch(url, { ...opts, signal: ctrl.signal });
-      } finally {
-        clearTimeout(id);
-      }
-    }
-
-async function fetchJsonSeguro(url) {
+    async function fetchJsonSeguro(url) {
       try {
         const ctrl = new AbortController();
         const id = setTimeout(() => ctrl.abort(), 3500);
@@ -1512,7 +1502,7 @@ async function fetchJsonSeguro(url) {
         "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(targetRava)
       ]) {
         try {
-          const r = await fetchConTimeout(u, { cache: "no-store" }, 4000);
+          const r = await fetch(u, { cache: "no-store" });
           if (!r.ok) continue;
           const htmlTxt = (await r.text()).replace(/&quot;/g, '"');
           const plano = htmlTxt.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -1571,7 +1561,7 @@ async function fetchJsonSeguro(url) {
           "https://api.allorigins.win/raw?url=" + encodeURIComponent(yUrl)
         ]) {
           try {
-            const r = await fetchConTimeout(u, { cache: "no-store" }, 4000);
+            const r = await fetch(u, { cache: "no-store" });
             if (!r.ok) continue;
             const dj = await r.json();
             const meta = dj?.chart?.result?.[0]?.meta;
@@ -2008,7 +1998,7 @@ async function fetchJsonSeguro(url) {
       ];
       for (const u of puentes) {
         try {
-          const r = await fetchConTimeout(u, { cache: "no-store" }, 4000);
+          const r = await fetch(u);
           if (r.ok) {
             const dj = await r.json();
             const arr = Array.isArray(dj) ? dj : (dj.licitaciones || dj.data || dj.items || []);
@@ -4367,7 +4357,7 @@ async function fetchJsonSeguro(url) {
         const uFxsEs = "https://calendar-api.fxstreet.com/es/api/v1/eventDates/" + dDes + "/" + dHas + "?&volatilities=HIGH&countries=US&rows=300";
         for (const uTry of [uFxsEs, "https://corsproxy.io/?" + encodeURIComponent(uFxsEs)]) {
           try {
-            const rf = await fetchConTimeout(uTry, { cache: "no-store" }, 4000);
+            const rf = await fetch(uTry, { cache: "no-store" });
             if (!rf.ok) continue;
             const arrF = await rf.json();
             if (!Array.isArray(arrF) || arrF.length === 0) continue;
@@ -4471,7 +4461,7 @@ async function fetchJsonSeguro(url) {
           "https://api.allorigins.win/raw?url=" + encodeURIComponent(targetUrl)
         ]) {
           try {
-            const r = await fetchConTimeout(pUrl, { cache: "no-store" }, 4000);
+            const r = await fetch(pUrl, { cache: "no-store" });
             if (!r.ok) continue;
             const rawTxt = await r.text();
             const htmlU = rawTxt.replace(/&quot;/g, '"').replace(/&#34;/g, '"').replace(/\\\//g, '/');
